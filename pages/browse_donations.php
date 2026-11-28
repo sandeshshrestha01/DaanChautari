@@ -17,6 +17,40 @@ if (!isset($_SESSION['user_id'])) {
 $user_id   = $_SESSION['user_id'];
 $user_role = $_SESSION['user_role'] ?? 'recipient';
 
+// Resolve recipient_id from `recipients` table (same as recipient dashboard)
+$recipient_id   = $user_id;
+$recipient_info = null;
+$user_town      = $_SESSION['town'] ?? '';
+
+if ($user_role === 'recipient') {
+    try {
+        $stmt_rec = $pdo->prepare("SELECT recipient_id, reason, town, address FROM recipients WHERE user_id = :u_id");
+        $stmt_rec->execute(['u_id' => $user_id]);
+        $recipient_info = $stmt_rec->fetch();
+
+        if ($recipient_info) {
+            $recipient_id = $recipient_info['recipient_id'];
+        } else {
+            $ins_rec = $pdo->prepare("INSERT INTO recipients (user_id, town, address) VALUES (:u_id, :town, :address)");
+            $ins_rec->execute([
+                'u_id'    => $user_id,
+                'town'    => !empty($user_town) ? $user_town : 'Kathmandu',
+                'address' => $_SESSION['address'] ?? ''
+            ]);
+            $recipient_id = $pdo->lastInsertId();
+            $recipient_info = [
+                'recipient_id' => $recipient_id,
+                'reason'       => null,
+                'town'         => !empty($user_town) ? $user_town : 'Kathmandu',
+                'address'      => $_SESSION['address'] ?? ''
+            ];
+        }
+    } catch (PDOException $e) {
+        $recipient_id   = $user_id;
+        $recipient_info = null;
+    }
+}
+
 // Handle POST: Submit Item Request
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'request_item') {
     if ($user_role !== 'recipient') {
@@ -26,66 +60,54 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
 
     $donation_id = (int)($_POST['donation_id'] ?? 0);
+    $quantity    = max(1, (int)($_POST['quantity'] ?? 1));
+    $reason      = trim($_POST['reason'] ?? '');
+    $town        = trim($_POST['town'] ?? '');
+    $address     = trim($_POST['address'] ?? '');
     $message     = trim($_POST['message'] ?? '');
 
     if ($donation_id > 0) {
         try {
-            // Fetch recipient_id from `recipients` table
-            $stmt_rec = $pdo->prepare("SELECT recipient_id FROM recipients WHERE user_id = :u_id");
-            $stmt_rec->execute(['u_id' => $user_id]);
-            $rec_pk = $stmt_rec->fetchColumn();
-
-            if (!$rec_pk) {
-                $ins_rec = $pdo->prepare("INSERT INTO recipients (user_id, town, address) VALUES (:u, 'Kathmandu', '')");
-                $ins_rec->execute(['u' => $user_id]);
-                $rec_pk = $pdo->lastInsertId();
-            }
-
-            // Check donation details and calculate remaining stock
-            $stmt_d = $pdo->prepare("
-                SELECT d.donation_id, d.donor_id, d.title, d.quantity, d.status,
-                       COALESCE((
-                           SELECT SUM(dr.quantity) 
-                           FROM donation_requests dr 
-                           WHERE dr.donation_id = d.donation_id AND dr.status = 'approved'
-                       ), 0) AS approved_qty
-                FROM donations d 
-                WHERE d.donation_id = :d_id
-            ");
+            $stmt_d = $pdo->prepare("SELECT quantity FROM donations WHERE donation_id = :d_id");
             $stmt_d->execute(['d_id' => $donation_id]);
             $don_item = $stmt_d->fetch();
+            $available_qty = $don_item ? (int)$don_item['quantity'] : 1;
 
-            if (!$don_item) {
-                set_flash_message('error', 'Donation item not found.');
-            } elseif ((int)$don_item['donor_id'] === (int)$user_id) {
-                // Donors cannot request their own donation items
-                set_flash_message('error', 'You cannot request your own donation item. Only other recipients can request it.');
+            if ($quantity > $available_qty) {
+                set_flash_message('error', "Requested quantity ($quantity) cannot exceed available quantity ($available_qty).");
             } else {
-                $remaining_qty = (int)$don_item['quantity'] - (int)$don_item['approved_qty'];
-
-                if ($remaining_qty <= 0 || $don_item['status'] !== 'available') {
-                    set_flash_message('error', 'This item is no longer available as all stock has been donated.');
+                $check = $pdo->prepare("SELECT request_id FROM donation_requests WHERE donation_id = :d_id AND recipient_id = :r_id");
+                $check->execute(['d_id' => $donation_id, 'r_id' => $recipient_id]);
+                if ($check->fetch()) {
+                    set_flash_message('warning', 'You have already requested this item.');
                 } else {
-                    // Check if already requested
-                    $check = $pdo->prepare("
-                        SELECT request_id FROM donation_requests 
-                        WHERE donation_id = :d_id AND (recipient_id = :r_id OR recipient_id = :u_id)
-                    ");
-                    $check->execute(['d_id' => $donation_id, 'r_id' => $rec_pk, 'u_id' => $user_id]);
-                    if ($check->fetch()) {
-                        set_flash_message('warning', 'You have already requested this item.');
-                    } else {
-                        $stmt = $pdo->prepare("
-                            INSERT INTO donation_requests (donation_id, recipient_id, message, quantity, status, requested_at)
-                            VALUES (:d_id, :r_id, :msg, 1, 'pending', NOW())
+                    if ($recipient_info && isset($recipient_info['recipient_id'])) {
+                        $upd_rec = $pdo->prepare("
+                            UPDATE recipients
+                            SET reason = :reason, town = :town, address = :address, updated_at = NOW()
+                            WHERE recipient_id = :r_id
                         ");
-                        $stmt->execute([
-                            'd_id' => $donation_id,
-                            'r_id' => $rec_pk,
-                            'msg'  => $message
+                        $upd_rec->execute([
+                            'reason'  => $reason,
+                            'town'    => !empty($town) ? $town : ($recipient_info['town'] ?? 'Kathmandu'),
+                            'address' => $address,
+                            'r_id'    => $recipient_id
                         ]);
-                        set_flash_message('success', 'Your request has been submitted successfully!');
                     }
+
+                    $request_message = !empty($message) ? $message : ($reason ? "Reason: " . $reason : '');
+
+                    $stmt = $pdo->prepare("
+                        INSERT INTO donation_requests (donation_id, recipient_id, message, quantity, status, requested_at)
+                        VALUES (:d_id, :r_id, :msg, :qty, 'pending', NOW())
+                    ");
+                    $stmt->execute([
+                        'd_id' => $donation_id,
+                        'r_id' => $recipient_id,
+                        'msg'  => $request_message,
+                        'qty'  => $quantity
+                    ]);
+                    set_flash_message('success', 'Your request has been submitted successfully!');
                 }
             }
         } catch (PDOException $e) {
@@ -121,93 +143,43 @@ try {
     $towns = [];
 }
 
-// Pagination Setup
-$items_per_page = 8;
-$current_page = max(1, (int)($_GET['page'] ?? 1));
-$offset = ($current_page - 1) * $items_per_page;
-
-// Fetch Available Donations with Filters (deducts approved quantity, hides 0 remaining stock)
+// Fetch Available Donations with Filters
 try {
-    // Build WHERE clause shared by count and data queries
-    $where_sql = "
+    $sql = "
+        SELECT d.*, u.full_name AS donor_name
+        FROM donations d
+        JOIN users u ON d.donor_id = u.user_id
         WHERE d.status = 'available'
-          AND (d.quantity - COALESCE((
-                   SELECT SUM(dr.quantity) 
-                   FROM donation_requests dr 
-                   WHERE dr.donation_id = d.donation_id AND dr.status = 'approved'
-               ), 0)) > 0
     ";
     $params = [];
 
     if (!empty($filter_category)) {
-        $where_sql .= " AND d.category = :category";
+        $sql .= " AND d.category = :category";
         $params['category'] = $filter_category;
     }
     if (!empty($filter_town)) {
-        $where_sql .= " AND d.town LIKE :town";
+        $sql .= " AND d.town LIKE :town";
         $params['town'] = '%' . $filter_town . '%';
     }
     if (!empty($search_query)) {
-        $where_sql .= " AND (d.title LIKE :search OR d.description LIKE :search)";
+        $sql .= " AND (d.title LIKE :search OR d.description LIKE :search)";
         $params['search'] = '%' . $search_query . '%';
     }
 
-    // Count total matching items
-    $count_sql = "SELECT COUNT(*) FROM donations d $where_sql";
-    $count_stmt = $pdo->prepare($count_sql);
-    $count_stmt->execute($params);
-    $total_items = (int)$count_stmt->fetchColumn();
-    $total_pages = max(1, ceil($total_items / $items_per_page));
-
-    // Clamp current page
-    if ($current_page > $total_pages) {
-        $current_page = $total_pages;
-        $offset = ($current_page - 1) * $items_per_page;
-    }
-
-    // Fetch paginated donations
-    $sql = "
-        SELECT d.*, u.full_name AS donor_name,
-               COALESCE((
-                   SELECT SUM(dr.quantity) 
-                   FROM donation_requests dr 
-                   WHERE dr.donation_id = d.donation_id AND dr.status = 'approved'
-               ), 0) AS approved_qty,
-               (d.quantity - COALESCE((
-                   SELECT SUM(dr.quantity) 
-                   FROM donation_requests dr 
-                   WHERE dr.donation_id = d.donation_id AND dr.status = 'approved'
-               ), 0)) AS remaining_qty
-        FROM donations d
-        JOIN users u ON d.donor_id = u.user_id
-        $where_sql
-        ORDER BY d.donated_at DESC
-        LIMIT $items_per_page OFFSET $offset
-    ";
+    $sql .= " ORDER BY d.donated_at DESC";
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     $all_donations = $stmt->fetchAll();
 } catch (PDOException $e) {
     $all_donations = [];
-    $total_items = 0;
-    $total_pages = 1;
 }
 
 // Track IDs user has already requested
 $requested_ids = [];
 if ($user_role === 'recipient') {
     try {
-        $stmt_rpk = $pdo->prepare("SELECT recipient_id FROM recipients WHERE user_id = :u_id");
-        $stmt_rpk->execute(['u_id' => $user_id]);
-        $cur_rpk = $stmt_rpk->fetchColumn();
-
-        $req_stmt = $pdo->prepare("
-            SELECT donation_id 
-            FROM donation_requests 
-            WHERE (recipient_id = :r_id OR recipient_id = :u_id) 
-              AND status IN ('pending', 'approved')
-        ");
-        $req_stmt->execute(['r_id' => $cur_rpk ?: $user_id, 'u_id' => $user_id]);
+        $req_stmt = $pdo->prepare("SELECT donation_id FROM donation_requests WHERE recipient_id = :r_id");
+        $req_stmt->execute(['r_id' => $recipient_id]);
         $requested_ids = $req_stmt->fetchAll(PDO::FETCH_COLUMN);
     } catch (PDOException $e) {
         $requested_ids = [];
@@ -247,7 +219,7 @@ if ($user_role === 'recipient') {
                         All Available Donations
                     <?php endif; ?>
                 </h3>
-                <span class="recipient-count-subtitle"><?php echo $total_items; ?> items found</span>
+                <span class="recipient-count-subtitle"><?php echo count($all_donations); ?> items found</span>
             </div>
 
             <?php if (empty($all_donations)): ?>
@@ -257,137 +229,58 @@ if ($user_role === 'recipient') {
                     <a href="browse_donations.php" style="display:inline-block; margin-top:12px; font-size:13px; color:var(--accent-green); font-weight:600;">View All Donations</a>
                 </div>
             <?php else: ?>
-                <?php
-                    // Build base URL for pagination links (preserving filters)
-                    $pagination_params = [];
-                    if (!empty($filter_category)) $pagination_params['category'] = $filter_category;
-                    if (!empty($filter_town))     $pagination_params['town'] = $filter_town;
-                    if (!empty($search_query))    $pagination_params['search'] = $search_query;
-
-                    $range_start = $offset + 1;
-                    $range_end   = min($offset + $items_per_page, $total_items);
-                ?>
-
-                <!-- Horizontal Flex Wrap Donation Cards Grid -->
-                <div class="browse-cards-grid" id="browseDonationsList">
-                    <?php foreach ($all_donations as $item): 
-                        $rem_qty = (int)($item['remaining_qty'] ?? $item['quantity'] ?? 1);
-                        $is_donor = ((int)$item['donor_id'] === (int)$user_id);
-                        $is_requested = in_array((int)$item['donation_id'], array_map('intval', $requested_ids));
-                        $item_img = !empty($item['img_url']) ? $item['img_url'] : ($item['photo'] ?? '');
-                    ?>
-                        <div class="browse-donation-card">
-                            <!-- Image Section with Badges -->
-                            <div class="browse-card-img-wrap">
-                                <?php if (!empty($item_img)): ?>
-                                    <img src="<?php echo BASE_URL . htmlspecialchars($item_img); ?>" alt="<?php echo htmlspecialchars($item['title']); ?>" class="browse-card-img" loading="lazy">
+                <div class="recipient-items-grid">
+                    <?php foreach ($all_donations as $item): ?>
+                        <?php $is_requested = in_array($item['donation_id'], $requested_ids); ?>
+                        <div class="recipient-item-card">
+                            <!-- Image Container -->
+                            <div class="recipient-item-img-wrap">
+                                <?php $img = $item['img_url'] ?? ($item['photo'] ?? ''); ?>
+                                <?php if (!empty($img)): ?>
+                                    <img src="<?php echo BASE_URL . htmlspecialchars($img); ?>" alt="<?php echo htmlspecialchars($item['title']); ?>">
                                 <?php else: ?>
-                                    <div class="browse-card-placeholder">
-                                        <span class="browse-placeholder-emoji"><?php echo cat_emoji($item['category']); ?></span>
-                                        <span class="browse-placeholder-text"><?php echo htmlspecialchars($item['category']); ?></span>
+                                    <div class="recipient-item-placeholder">
+                                        <?php echo cat_emoji($item['category']); ?>
                                     </div>
                                 <?php endif; ?>
-
-                                <div class="browse-card-badge-top-left">
-                                    <span class="browse-category-pill">
-                                        <?php echo cat_emoji($item['category']) . ' ' . htmlspecialchars($item['category']); ?>
-                                    </span>
-                                </div>
-
-                                <div class="browse-card-badge-top-right">
-                                    <span class="browse-qty-pill">
-                                        <i class="fa-solid fa-boxes-stacked"></i> <?php echo $rem_qty; ?> Available
-                                    </span>
-                                </div>
                             </div>
 
-                            <!-- Card Body -->
-                            <div class="browse-card-body">
-                                <div class="browse-card-main-info">
-                                    <h4 class="browse-card-title">
+                            <!-- Body Details -->
+                            <div class="recipient-item-body">
+                                <div>
+                                    <h4 class="recipient-item-title">
                                         <?php echo htmlspecialchars($item['title']); ?>
                                     </h4>
-
-                                    <div class="browse-card-meta-row">
-                                        <span class="browse-meta-chip">
-                                            <i class="fa-solid fa-location-dot"></i> <?php echo htmlspecialchars($item['town']); ?>
-                                        </span>
-                                        <span class="browse-meta-chip">
-                                            <i class="fa-solid fa-user"></i> <?php echo htmlspecialchars($item['donor_name'] ?? 'Community Donor'); ?>
-                                        </span>
-                                        <?php if (!empty($item['donated_at'])): ?>
-                                            <span class="browse-meta-chip">
-                                                <i class="fa-regular fa-clock"></i> <?php echo date('M j, Y', strtotime($item['donated_at'])); ?>
-                                            </span>
-                                        <?php endif; ?>
+                                    <div class="recipient-item-info">
+                                        📦 Qty <?php echo (int)($item['quantity'] ?? 1); ?> · <?php echo htmlspecialchars($item['category']); ?>
                                     </div>
-
+                                    <div class="recipient-item-info" style="margin-bottom: 8px;">
+                                        📍 <?php echo htmlspecialchars($item['town']); ?>
+                                    </div>
                                     <?php if (!empty($item['description'])): ?>
-                                        <p class="browse-card-desc">
-                                            <?php echo htmlspecialchars(mb_strimwidth($item['description'], 0, 100, '…')); ?>
+                                        <p style="font-size: 12px; color: #666; margin-bottom: 14px; line-height: 1.4;">
+                                            <?php echo htmlspecialchars(mb_strimwidth($item['description'], 0, 80, '…')); ?>
                                         </p>
                                     <?php endif; ?>
                                 </div>
 
-                                <!-- Action Bar -->
-                                <div class="browse-card-action-bar">
-                                    <div class="browse-card-status-info">
-                                        <span class="browse-status-dot"></span>
-                                        <span class="browse-status-text">Available</span>
-                                    </div>
-
-                                    <div class="browse-card-action-btn-wrap">
-                                        <?php if ($user_role === 'recipient'): ?>
-                                            <?php if ($is_donor): ?>
-                                                <button type="button" disabled class="browse-action-btn btn-own-donation" title="You donated this item.">
-                                                    <i class="fa-solid fa-heart"></i> Your Donation
-                                                </button>
-                                            <?php elseif ($is_requested): ?>
-                                                <button type="button" disabled class="browse-action-btn btn-already-requested">
-                                                    <i class="fa-solid fa-check"></i> Already Requested
-                                                </button>
-                                            <?php else: ?>
-                                                <form method="POST" action="browse_donations.php" class="browse-request-form">
-                                                    <input type="hidden" name="action" value="request_item">
-                                                    <input type="hidden" name="donation_id" value="<?php echo $item['donation_id']; ?>">
-                                                    <button type="submit" class="browse-action-btn btn-request-item">
-                                                        <i class="fa-solid fa-hand-holding-heart"></i> Request Item
-                                                    </button>
-                                                </form>
-                                            <?php endif; ?>
-                                        <?php else: ?>
-                                            <span class="browse-donor-notice">
-                                                <i class="fa-solid fa-eye"></i> Donor View Only
-                                            </span>
-                                        <?php endif; ?>
-                                    </div>
-                                </div>
+                                <?php if ($user_role === 'recipient'): ?>
+                                    <?php if ($is_requested): ?>
+                                        <button disabled class="recipient-item-btn" style="background:#e0e0e0; color:#757575; cursor:not-allowed;">
+                                            ✓ Already Requested
+                                        </button>
+                                    <?php else: ?>
+                                        <button type="button" class="btn-primary-db recipient-item-btn" onclick="openRequestModal(<?php echo (int)$item['donation_id']; ?>, '<?php echo htmlspecialchars(addslashes($item['title']), ENT_QUOTES); ?>', '<?php echo htmlspecialchars(addslashes($item['category']), ENT_QUOTES); ?>', <?php echo (int)($item['quantity'] ?? 1); ?>)">
+                                            Request Item
+                                        </button>
+                                    <?php endif; ?>
+                                <?php else: ?>
+                                    <span style="font-size:12px; color:#888; text-align:center; display:block;">Donor View Only</span>
+                                <?php endif; ?>
                             </div>
                         </div>
                     <?php endforeach; ?>
                 </div>
-
-                <!-- See More & See Less Pagination Bar (Server-Side) -->
-                <?php if ($total_pages > 1): ?>
-                    <div class="browse-pagination-bar">
-                        <div class="browse-pagination-info">
-                            Showing <strong><?php echo $range_start; ?>–<?php echo $range_end; ?></strong> of <strong><?php echo $total_items; ?></strong> items
-                        </div>
-                        <div class="browse-pagination-btns">
-                            <?php if ($current_page > 1): ?>
-                                <a href="browse_donations.php?<?php echo http_build_query(array_merge($pagination_params, ['page' => $current_page - 1])); ?>" class="btn-browse-page btn-page-less">
-                                    <i class="fa-solid fa-chevron-left"></i> See Less
-                                </a>
-                            <?php endif; ?>
-                            <?php if ($current_page < $total_pages): ?>
-                                <a href="browse_donations.php?<?php echo http_build_query(array_merge($pagination_params, ['page' => $current_page + 1])); ?>" class="btn-browse-page btn-page-more">
-                                    See More <i class="fa-solid fa-chevron-right"></i>
-                                </a>
-                            <?php endif; ?>
-                        </div>
-                    </div>
-                <?php endif; ?>
-
             <?php endif; ?>
         </div>
 
@@ -447,6 +340,83 @@ if ($user_role === 'recipient') {
     </div>
 
 </div>
+
+<?php if ($user_role === 'recipient'): ?>
+<!-- Modal Popup Screen for Requesting Donation -->
+<div id="requestModal" style="display: none; position: fixed; z-index: 9999; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); backdrop-filter: blur(4px); align-items: center; justify-content: center;">
+    <div style="background-color: #ffffff; width: 90%; max-width: 520px; max-height: 90vh; overflow-y: auto; border-radius: 16px; padding: 25px 30px; box-shadow: 0 20px 40px rgba(0,0,0,0.2); position: relative;">
+        <button type="button" onclick="closeRequestModal()" style="position: absolute; right: 20px; top: 20px; background: none; border: none; font-size: 24px; cursor: pointer; color: #888;">&times;</button>
+        <h3 style="margin-top: 0; color: #1b5e20; font-size: 20px; border-bottom: 2px solid #e8f5e9; padding-bottom: 12px;">🎁 Request Donation Item</h3>
+        <p id="modalItemSubtitle" style="font-size: 13px; color: #555; margin-bottom: 20px;"></p>
+
+        <form method="POST" action="browse_donations.php">
+            <input type="hidden" name="action" value="request_item">
+            <input type="hidden" id="modal_donation_id" name="donation_id" value="">
+
+            <div class="form-group" style="margin-bottom: 15px;">
+                <label style="display: block; font-size: 13px; font-weight: 600; color: #333; margin-bottom: 5px;">Quantity Needed <span style="color: #e63946;">*</span> <small id="modalMaxQtyText" style="color:#666; font-weight:normal;"></small></label>
+                <input type="number" id="modal_quantity" name="quantity" class="form-control" min="1" value="1" required style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px;">
+            </div>
+
+            <div class="form-group" style="margin-bottom: 15px;">
+                <label style="display: block; font-size: 13px; font-weight: 600; color: #333; margin-bottom: 5px;">Your Town / City <span style="color: #e63946;">*</span></label>
+                <input type="text" name="town" class="form-control" placeholder="e.g. Kathmandu, Lalitpur" value="<?php echo htmlspecialchars($recipient_info['town'] ?? $user_town); ?>" required style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px;">
+            </div>
+
+            <div class="form-group" style="margin-bottom: 15px;">
+                <label style="display: block; font-size: 13px; font-weight: 600; color: #333; margin-bottom: 5px;">Your Full Address <span style="color: #e63946;">*</span></label>
+                <input type="text" name="address" class="form-control" placeholder="e.g. New Road, House #45" value="<?php echo htmlspecialchars($recipient_info['address'] ?? ''); ?>" required style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px;">
+            </div>
+
+            <div class="form-group" style="margin-bottom: 15px;">
+                <label style="display: block; font-size: 13px; font-weight: 600; color: #333; margin-bottom: 5px;">Reason For Request <span style="color: #e63946;">*</span></label>
+                <textarea name="reason" class="form-control" rows="3" placeholder="Explain why you need this item..." required style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px; resize: vertical;"><?php echo htmlspecialchars($recipient_info['reason'] ?? ''); ?></textarea>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 20px;">
+                <label style="display: block; font-size: 13px; font-weight: 600; color: #333; margin-bottom: 5px;">Additional Note / Message to Donor (Optional)</label>
+                <input type="text" name="message" class="form-control" placeholder="Any special note or preferred delivery time..." style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px;">
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 12px;">
+                <button type="button" onclick="closeRequestModal()" style="padding: 10px 18px; background: #e0e0e0; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; color: #444;">Cancel</button>
+                <button type="submit" class="btn-primary-db" style="padding: 10px 24px; background: #2e7d32; color: #fff; border: none; border-radius: 8px; font-weight: 600; cursor: pointer;">Request</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function openRequestModal(donationId, itemTitle, category, maxQty) {
+    document.getElementById('modal_donation_id').value = donationId;
+    document.getElementById('modalItemSubtitle').innerText = 'Item: ' + itemTitle + ' (' + category + ')';
+
+    var qtyInput = document.getElementById('modal_quantity');
+    var maxQtyText = document.getElementById('modalMaxQtyText');
+    qtyInput.value = 1;
+    if (maxQty) {
+        qtyInput.max = maxQty;
+        maxQtyText.innerText = '(Max available: ' + maxQty + ')';
+    } else {
+        qtyInput.removeAttribute('max');
+        maxQtyText.innerText = '';
+    }
+
+    document.getElementById('requestModal').style.display = 'flex';
+}
+
+function closeRequestModal() {
+    document.getElementById('requestModal').style.display = 'none';
+}
+
+window.addEventListener('click', function (event) {
+    var modal = document.getElementById('requestModal');
+    if (modal && event.target === modal) {
+        closeRequestModal();
+    }
+});
+</script>
+<?php endif; ?>
 
 <?php
 include_once "../includes/footer.php";
