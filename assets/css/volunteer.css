@@ -677,31 +677,6 @@
   margin: 0 auto 28px;
 }
 
-.vol-success-ref {
-  background: #f1f8e9;
-  border: 1px solid #c8e6c9;
-  border-radius: 12px;
-  padding: 18px 28px;
-  display: inline-block;
-  margin-bottom: 28px;
-}
-
-.vol-success-ref span {
-  font-size: 11px;
-  text-transform: uppercase;
-  color: #595959;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  display: block;
-  margin-bottom: 4px;
-}
-
-.vol-success-ref strong {
-  font-size: 20px;
-  color: #1b5e20;
-  font-family: monospace;
-  letter-spacing: 1px;
-}
 
 .vol-success-actions {
   display: flex;
