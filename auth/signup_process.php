@@ -45,7 +45,7 @@ if (strlen($password) < 6) {
     exit;
 }
 
-//--------------- Database operations ----------------─────────
+//--------------- Database operations ---------------──
 try {
     // Check if email already registered
     $stmt = $pdo->prepare("SELECT user_id FROM users WHERE email = :email");
@@ -78,17 +78,11 @@ try {
 
     $user_id = $pdo->lastInsertId();
 
-    //--------------- Auto-login: set session variables ----------------─────────────
-    $_SESSION['user_id']    = $user_id;
-    $_SESSION['user_name']  = $full_name;
-    $_SESSION['user_email'] = $email;
-    $_SESSION['user_role']  = $role;
-    $_SESSION['town']       = $town;
 
-    set_flash_message('success', "Namaste $full_name! Your account has been created successfully. Welcome to Daan Chautari!");
+    set_flash_message('success', "Namaste $full_name! Your account has been created successfully. Please log in.");
 
-    // Redirect to dashboard router — it will pick the right page
-    header("Location: " . BASE_URL . "pages/dashboard.php");
+    // Redirect to login page
+    header("Location: login.php");
     exit;
 
 } catch (PDOException $e) {
