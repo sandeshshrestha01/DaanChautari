@@ -12,7 +12,7 @@ require __DIR__ . '/../includes/header.php';
 // --------Handle POST ----------------------------──
 $submitted   = false;
 $errors      = [];
-$vol_ref     = '';
+
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'volunteer_register') {
 
@@ -57,7 +57,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             ]);
 
             $new_id    = $pdo->lastInsertId();
-            $vol_ref   = 'DC-VOL-' . str_pad($new_id, 5, '0', STR_PAD_LEFT);
             $submitted = true;
 
             //--------------- Activity log (no user_id since public) ----------------─
@@ -181,16 +180,13 @@ $old = $_POST ?? [];
                     <div class="vol-success-icon">✓</div>
                     <h3>Application Submitted!</h3>
                     <p>
-                        Thank you for stepping up, <strong><?php echo htmlspecialchars($full_name); ?></strong>!
+                        Thank you for been part of our volunteer community of Daan Chauatari.
                         Our team will review your application and contact you within 48 hours.
                     </p>
-                    <div class="vol-success-ref">
-                        <span>Your Reference ID</span>
-                        <strong><?php echo htmlspecialchars($vol_ref); ?></strong>
-                    </div>
+                   
                     <div class="vol-success-actions">
-                        <a href="volunteer.php" class="primary-btn">📝 Submit Another</a>
-                        <a href="homepage.php" class="secondary-btn">🏠 Back to Home</a>
+                        <a href="volunteer.php" class="primary-btn">Submit Another</a>
+                        <a href="homepage.php" class="secondary-btn"> Back to Home</a>
                     </div>
                 </div>
 
