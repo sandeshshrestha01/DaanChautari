@@ -142,17 +142,17 @@ if (isset($_SESSION['user_id'])) {
                                     <form action="<?php echo BASE_URL; ?>auth/switch_role.php" method="POST" class="role-switch-form">
                                         <div class="role-toggle-pill">
                                             <button type="submit" name="role" value="donor" class="role-pill-btn <?php echo $_SESSION['user_role'] === 'donor' ? 'active' : ''; ?>">
-                                                🤲 Donor
+                                                Donor
                                             </button>
                                             <button type="submit" name="role" value="recipient" class="role-pill-btn <?php echo $_SESSION['user_role'] === 'recipient' ? 'active' : ''; ?>">
-                                                🙏 Recipient
+                                                Recipient
                                             </button>
                                         </div>
                                     </form>
                                 </div>
                                 <?php endif; ?>
 
-                                <a class="dropdown-item logout" href="<?php echo BASE_URL; ?>auth/logout.php" onclick="return confirm('Are you sure you want to log out?');">
+                                <a class="dropdown-item logout" href="<?php echo BASE_URL; ?>auth/logout.php" id="logoutConfirmBtn">
                                     <svg viewBox="0 0 24 24" fill="none"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
                                     Log Out
                                 </a>
@@ -191,6 +191,37 @@ if (isset($_SESSION['user_id'])) {
                 position: 'top-end'
             });
     });
+    document.addEventListener('DOMContentLoaded', function() {
+
+    const logoutBtn = document.getElementById('logoutConfirmBtn');
+
+    if (logoutBtn) {
+        logoutBtn.addEventListener('click', function(e) {
+
+            e.preventDefault();
+
+            Swal.fire({
+                
+                title: 'Logout?',
+                text: 'Are you sure you want to log out of your account?',
+                showCancelButton: true,
+                confirmButtonText: 'Yes, Logout',
+                cancelButtonText: 'Cancel',
+                confirmButtonColor: '#198c3c',
+                cancelButtonColor: '#555555',
+                reverseButtons: true,
+                allowOutsideClick: false
+            }).then((result) => {
+
+                if (result.isConfirmed) {
+                    window.location.href = logoutBtn.href;
+                }
+
+            });
+        });
+    }
+
+});
     </script>
     <?php endif; ?>
 

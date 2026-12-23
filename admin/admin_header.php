@@ -49,7 +49,7 @@ if (!function_exists('cat_emoji')) {
             'Education'      => '📚',
             'Food'           => '🍱',
             'Essential Needs'=> '🏠',
-            default          => '📦',
+            default          => '<i class="fa-solid fa-box"></i>',
         };
     }
 }

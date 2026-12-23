@@ -1,9 +1,4 @@
 <?php
-/**
- * Daan Chautari — Recipient Dashboard
- * Allows recipients to browse available donations, request items, and view request status history.
- */
-
 require_once "../database/config.php";
 require_once "../database/db.php";
 
@@ -135,6 +130,65 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             set_flash_message('error', 'Could not submit request. Please try again.');
         }
     }
+    header("Location: recipient_dashboard.php");
+    exit;
+}
+
+// Handle POST: Update Request
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'update_request') {
+    $request_id = (int)($_POST['request_id'] ?? 0);
+    $quantity   = (int)($_POST['quantity'] ?? 0);
+    $message    = trim($_POST['message'] ?? '');
+
+    if ($request_id <= 0 || $quantity < 1) {
+        set_flash_message('error', 'Please enter a valid quantity.');
+        header("Location: recipient_dashboard.php");
+        exit;
+    }
+
+    try {
+        // Only the owner can edit a request that is still pending.
+        $check = $pdo->prepare("\n            SELECT request_id, donation_id\n            FROM donation_requests\n            WHERE request_id = :req_id\n              AND recipient_id = :rec_id\n              AND status = 'pending'\n            LIMIT 1\n        ");
+        $check->execute([
+            'req_id' => $request_id,
+            'rec_id' => $recipient_id
+        ]);
+        $request = $check->fetch(PDO::FETCH_ASSOC);
+
+        if (!$request) {
+            set_flash_message('error', 'Request not found or it can no longer be edited.');
+        } else {
+            // Recalculate stock using approved requests only.
+            $stock = $pdo->prepare("\n                SELECT d.quantity, d.status,\n                       COALESCE(SUM(CASE WHEN dr.status = 'approved' THEN dr.quantity ELSE 0 END), 0) AS approved_qty\n                FROM donations d\n                LEFT JOIN donation_requests dr ON dr.donation_id = d.donation_id\n                WHERE d.donation_id = :donation_id\n                GROUP BY d.donation_id, d.quantity, d.status\n            ");
+            $stock->execute(['donation_id' => $request['donation_id']]);
+            $donation = $stock->fetch(PDO::FETCH_ASSOC);
+
+            if (!$donation || $donation['status'] !== 'available') {
+                set_flash_message('error', 'This donation is no longer available.');
+            } else {
+                $remaining_qty = (int)$donation['quantity'] - (int)$donation['approved_qty'];
+
+                if ($quantity > $remaining_qty) {
+                    set_flash_message('error', "Requested quantity cannot exceed available quantity ($remaining_qty).");
+                } else {
+                    $update = $pdo->prepare("\n                        UPDATE donation_requests\n                        SET quantity = :quantity, message = :message\n                        WHERE request_id = :request_id\n                          AND recipient_id = :recipient_id\n                          AND status = 'pending'\n                    ");
+                    $update->execute([
+                        'quantity'     => $quantity,
+                        'message'      => $message,
+                        'request_id'   => $request_id,
+                        'recipient_id' => $recipient_id
+                    ]);
+
+                    if ($update->rowCount() >= 0) {
+                        set_flash_message('success', 'Your request has been updated successfully.');
+                    }
+                }
+            }
+        }
+    } catch (PDOException $e) {
+        set_flash_message('error', 'Could not update request. Please try again.');
+    }
+
     header("Location: recipient_dashboard.php");
     exit;
 }
@@ -349,7 +403,7 @@ function badge_class(string $status): string {
 
             <?php if (empty($available_items)): ?>
                 <div class="db-panel recipient-empty-card">
-                    <div class="recipient-empty-icon">📦</div>
+                    <div class="recipient-empty-icon"><i class="fa-solid fa-box"></i></div>
                     <p class="recipient-empty-msg">No matching donations found near your location.</p>
                 </div>
             <?php else: ?>
@@ -378,7 +432,7 @@ function badge_class(string $status): string {
                                         <?php echo htmlspecialchars($item['title']); ?>
                                     </h4>
                                     <div class="recipient-item-info">
-                                        📦 Qty <?php echo $rem_qty; ?> · <?php echo htmlspecialchars($item['category']); ?>
+                                        <i class="fa-solid fa-box"></i> Qty <?php echo $rem_qty; ?> · <?php echo htmlspecialchars($item['category']); ?>
                                     </div>
                                     <div class="recipient-item-info">
                                      <i class="fa-solid fa-location-pin"></i> <?php echo htmlspecialchars($item['town']); ?>
@@ -502,14 +556,14 @@ function badge_class(string $status): string {
                     <tbody>
                         <?php foreach ($my_requests as $req): ?>
                             <tr class="recipient-tr-row">
-                                <td class="recipient-td-num">#<?php echo $req['request_id']; ?></td>
+                                <td class="recipient-td-num"><?php echo $req['request_id']; ?></td>
                                 <td class="recipient-td-title">
                                     <strong><?php echo htmlspecialchars($req['donation_title']); ?></strong><br>
                                     <small style="color: #666;"><?php echo cat_emoji($req['category']) . ' ' . htmlspecialchars($req['category']); ?></small>
                                 </td>
                                 <td class="recipient-td-val">
                                     <?php echo htmlspecialchars($req['donor_name']); ?><br>
-                                    <small style="color: #666;">📍 <?php echo htmlspecialchars($req['donor_town']); ?></small>
+                                    <small style="color: #666;"><i class="fa-solid fa-location-pin"></i> <?php echo htmlspecialchars($req['donor_town']); ?></small>
                                 </td>
                                 <td class="recipient-td-val"><?php echo (int)($req['requested_quantity'] ?? $req['quantity'] ?? 1); ?></td>
                                 <td class="recipient-td-val">
@@ -525,13 +579,24 @@ function badge_class(string $status): string {
                                 </td>
                                 <td class="recipient-td-val">
                                     <?php if (strtolower($req['status']) === 'pending'): ?>
-                                        <form method="POST" action="recipient_dashboard.php" onsubmit="return confirm('Are you sure you want to cancel this request?');" style="display:inline;">
-                                            <input type="hidden" name="action" value="cancel_request">
-                                            <input type="hidden" name="request_id" value="<?php echo $req['request_id']; ?>">
-                                            <button type="submit" class="btn-secondary-db" style="padding: 4px 10px; font-size: 12px; background-color: #e63946; color: white; border: none; border-radius: 4px; cursor: pointer;">
-                                                Cancel
+                                        <div class="request-action-buttons">
+                                            <button type="button" class="btn-edit-request"
+                                                onclick='editRequest(
+                                                    <?php echo (int)$req['request_id']; ?>,
+                                                    <?php echo (int)$req['requested_quantity']; ?>,
+                                                    <?php echo htmlspecialchars(json_encode($req['message'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>
+                                                )'>
+                                                <i class="fa-solid fa-pen-to-square"></i>Edit
                                             </button>
-                                        </form>
+
+                                            <form method="POST" action="recipient_dashboard.php" class="cancel-request-form" style="display:inline;">
+                                                <input type="hidden" name="action" value="cancel_request">
+                                                <input type="hidden" name="request_id" value="<?php echo (int)$req['request_id']; ?>">
+                                                <button type="submit" class="btn-secondary-db" style="padding: 5px 10px; font-size: 12px; background-color: #e63946; color: white; border: none; border-radius: 4px; cursor: pointer;">
+                                                    Cancel
+                                                </button>
+                                            </form>
+                                        </div>
                                     <?php else: ?>
                                         <span style="color: #888; font-size: 12px;">—</span>
                                     <?php endif; ?>
@@ -546,11 +611,40 @@ function badge_class(string $status): string {
 
 </div>
 
+<!-- Edit Request Modal -->
+<div id="editRequestModal" class="request-modal-overlay" style="display:none;">
+    <div class="request-modal-card">
+        <button type="button" class="request-modal-close" onclick="closeEditModal()" aria-label="Close">&times;</button>
+        <h3 class="request-modal-heading">Edit Request</h3>
+        <p class="request-modal-description">Update the quantity or message for your pending request.</p>
+
+        <form method="POST" action="recipient_dashboard.php" id="editRequestForm">
+            <input type="hidden" name="action" value="update_request">
+            <input type="hidden" name="request_id" id="edit_request_id">
+
+            <div class="form-group request-modal-field">
+                <label for="edit_quantity">Quantity Needed <span style="color:#e63946;">*</span></label>
+                <input type="number" name="quantity" id="edit_quantity" class="form-control" min="1" required>
+            </div>
+
+            <div class="form-group request-modal-field">
+                <label for="edit_message">Message to Donor</label>
+                <textarea name="message" id="edit_message" class="form-control" rows="3" maxlength="1000" placeholder="Enter an optional message..."></textarea>
+            </div>
+
+            <div class="request-modal-actions">
+                <button type="button" class="request-modal-cancel" onclick="closeEditModal()">Cancel</button>
+                <button type="submit" class="request-modal-submit">Update Request</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- Modal Popup Screen for Requesting Donation -->
 <div id="requestModal" style="display: none; position: fixed; z-index: 9999; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); backdrop-filter: blur(4px); align-items: center; justify-content: center;">
     <div style="background-color: #ffffff; width: 90%; max-width: 520px; border-radius: 16px; padding: 25px 30px; box-shadow: 0 20px 40px rgba(0,0,0,0.2); position: relative; animation: slideUp 0.3s ease-out;">
         <button type="button" onclick="closeRequestModal()" style="position: absolute; right: 20px; top: 20px; background: none; border: none; font-size: 24px; cursor: pointer; color: #888;">&times;</button>
-        <h3 style="margin-top: 0; color: #1b5e20; font-size: 20px; border-bottom: 2px solid #e8f5e9; padding-bottom: 12px;">🎁 Request Donation Item</h3>
+        <h3 style="margin-top: 0; color: #1b5e20; font-size: 20px; border-bottom: 2px solid #e8f5e9; padding-bottom: 12px;"><i class="fa-solid fa-gift"></i> Request Donation Item</h3>
         <p id="modalItemSubtitle" style="font-size: 13px; color: #555; margin-bottom: 20px;"></p>
         
         <form method="POST" action="recipient_dashboard.php">
@@ -616,12 +710,53 @@ function closeRequestModal() {
     modal.style.display = 'none';
 }
 
+function editRequest(requestId, quantity, message) {
+    document.getElementById('edit_request_id').value = requestId;
+    document.getElementById('edit_quantity').value = quantity;
+    document.getElementById('edit_message').value = message || '';
+    document.getElementById('editRequestModal').style.display = 'flex';
+}
+
+function closeEditModal() {
+    document.getElementById('editRequestModal').style.display = 'none';
+}
+
 window.onclick = function(event) {
-    var modal = document.getElementById('requestModal');
-    if (event.target === modal) {
+    var requestModal = document.getElementById('requestModal');
+    var editModal = document.getElementById('editRequestModal');
+
+    if (event.target === requestModal) {
         closeRequestModal();
     }
+    if (event.target === editModal) {
+        closeEditModal();
+    }
 };
+// SweetAlert confirmation for Cancel Request
+document.querySelectorAll('.cancel-request-form').forEach(function(form) {
+
+    form.addEventListener('submit', function(e) {
+        e.preventDefault();
+
+        Swal.fire({
+            title: 'Cancel Request?',
+            text: 'Are you sure you want to cancel this request?',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, Cancel Request',
+            cancelButtonText: 'Keep Request',
+            confirmButtonColor: '#198c3c',
+            cancelButtonColor: '#555555',
+            reverseButtons: true,
+            focusCancel: true
+        }).then((result) => {
+            if (result.isConfirmed) {
+                form.submit();
+            }
+        });
+
+    });
+
+});
 </script>
 
 </body>

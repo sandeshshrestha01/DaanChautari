@@ -1,12 +1,9 @@
-/* =====================================================
-   VOLUNTEER PAGE — volunteer.css
-   Dan Chautari | Volunteer Registration Form Styles
-   ===================================================== */
+/* ========VOLUNTEER PAGE — volunteer.css=========== */
 
 :root {
   --primary-green: #2e7d32;
-  --dark-green: #1b5e20;
-  --light-green: #388e3c;
+  --dark-green: #1b3a1c;
+  --light-green: #14331b;
   --primary-yellow: #f9a825;
   --light-green-bg: #e8f5e9;
   --text-dark: #1a2618;
@@ -87,7 +84,7 @@
 }
 
 /* --------WAVE DIVIDER --------*/
-.vol-wave {
+/* .vol-wave {
   display: block;
   width: 100%;
   overflow: hidden;
@@ -99,7 +96,7 @@
   display: block;
   width: 100%;
   height: 60px;
-}
+} */
 
 /* --------SECTION WRAPPER --------*/
 .vol-section {

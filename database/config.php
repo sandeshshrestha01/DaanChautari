@@ -67,7 +67,7 @@ if (!function_exists('cat_emoji')) {
             'Toys'           => '🧸',
             'Books'          => '📖',
             'Electronics'    => '💻',
-            default          => '📦',
+            default          => '<i class="fa-solid fa-box"></i>',
         };
     }
 }

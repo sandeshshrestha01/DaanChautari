@@ -180,7 +180,7 @@ if (isset($_GET['success']) && $_GET['success'] == 1 && isset($_GET['id'])) {
 
                 <!-- Header Logo & Title -->
                 <div style="text-align: center; border-bottom: 2px solid #e8f5e9; padding-bottom: 25px; margin-bottom: 35px;">
-                    <div style="font-size: 32px; margin-bottom: 5px;">🤝</div>
+                    <div style="font-size: 32px; margin-bottom: 5px;"><i class="fa-solid fa-handshake"></i></div>
                     <h2 style="color: #1b5e20; font-size: 24px; font-weight: 700; margin-bottom: 5px;">Daan Chautari</h2>
                     <p style="color: #666; font-size: 13px; font-style: italic; margin: 0;">Sahayogko Chautari, Aashako Yatra</p>
                     <h3 style="margin-top: 20px; font-size: 15px; text-transform: uppercase; letter-spacing: 1.5px; color: #555; font-weight: 600;">Official Donation Receipt & Reference</h3>
@@ -260,7 +260,7 @@ if (isset($_GET['success']) && $_GET['success'] == 1 && isset($_GET['id'])) {
                     📊 Go to Dashboard
                 </a>
                 <a href="donate.php" class="btn-primary-db" style="background: #f9a825; border-radius: 8px;">
-                    🎁 List Another Item
+                    <i class="fa-solid fa-gift"></i> List Another Item
                 </a>
             </div>
         </div>
@@ -344,7 +344,7 @@ if (isset($_GET['success']) && $_GET['success'] == 1 && isset($_GET['id'])) {
 
                     <!-- Submit Button -->
                     <button type="submit" class="btn-primary-db" style="width:100%; border-radius:10px; padding:15px; font-size:16px; background:#2e7d32; font-weight:600; margin-top:10px; cursor: pointer; border: none; box-shadow: 0 4px 12px rgba(46, 125, 50, 0.2);">
-                        🚀 Submit & Get Donation Reference Card
+                         Submit & Get Donation Reference Card
                     </button>
                 </form>
             </div>

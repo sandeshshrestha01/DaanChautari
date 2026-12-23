@@ -1,9 +1,4 @@
 <?php
-/**
- * Daan Chautari — Browse Donations Page
- * Allows recipients (and guests/donors) to search and request available donations.
- */
-
 require_once "../database/config.php";
 require_once "../database/db.php";
 
@@ -192,7 +187,7 @@ if ($user_role === 'recipient') {
     <!-- Top Header Banner -->
     <div class="db-header-banner" style="margin-bottom: 25px;">
         <div class="db-header-text">
-            <h2>🎁 Browse Available Donations</h2>
+            <h2>Browse Available Donations</h2>
             <p>Find essential items donated by generous community members near your area.</p>
         </div>
         <?php if ($user_role === 'recipient'): ?>
@@ -224,14 +219,18 @@ if ($user_role === 'recipient') {
 
             <?php if (empty($all_donations)): ?>
                 <div class="db-panel recipient-empty-card">
-                    <div class="recipient-empty-icon">📦</div>
+                    <div class="recipient-empty-icon"><i class="fa-solid fa-box"></i></div>
                     <p class="recipient-empty-msg">No available donations match your search criteria.</p>
                     <a href="browse_donations.php" style="display:inline-block; margin-top:12px; font-size:13px; color:var(--accent-green); font-weight:600;">View All Donations</a>
                 </div>
             <?php else: ?>
                 <div class="recipient-items-grid">
                     <?php foreach ($all_donations as $item): ?>
-                        <?php $is_requested = in_array($item['donation_id'], $requested_ids); ?>
+                        <?php
+                            $is_donor = (int)$item['donor_id'] === (int)$user_id;
+                            $is_already_requested = in_array((int)$item['donation_id'], array_map('intval', $requested_ids), true);
+                            $rem_qty = (int)($item['quantity'] ?? 1);
+                        ?>
                         <div class="recipient-item-card">
                             <!-- Image Container -->
                             <div class="recipient-item-img-wrap">
@@ -252,10 +251,10 @@ if ($user_role === 'recipient') {
                                         <?php echo htmlspecialchars($item['title']); ?>
                                     </h4>
                                     <div class="recipient-item-info">
-                                        📦 Qty <?php echo (int)($item['quantity'] ?? 1); ?> · <?php echo htmlspecialchars($item['category']); ?>
+                                        <i class="fa-solid fa-box"></i> Qty <?php echo (int)($item['quantity'] ?? 1); ?> · <?php echo htmlspecialchars($item['category']); ?>
                                     </div>
                                     <div class="recipient-item-info" style="margin-bottom: 8px;">
-                                        📍 <?php echo htmlspecialchars($item['town']); ?>
+                                        <i class="fa-solid fa-location-pin"></i> <?php echo htmlspecialchars($item['town']); ?>
                                     </div>
                                     <?php if (!empty($item['description'])): ?>
                                         <p style="font-size: 12px; color: #666; margin-bottom: 14px; line-height: 1.4;">
@@ -265,15 +264,23 @@ if ($user_role === 'recipient') {
                                 </div>
 
                                 <?php if ($user_role === 'recipient'): ?>
-                                    <?php if ($is_requested): ?>
-                                        <button disabled class="recipient-item-btn" style="background:#e0e0e0; color:#757575; cursor:not-allowed;">
-                                            ✓ Already Requested
+                                    <?php if ($is_donor): ?>
+                                        <button type="button" class="btn-primary-db recipient-item-btn" style="background: #78909c; cursor: not-allowed; opacity: 0.9;" disabled title="You donated this item. Only other recipients can request it.">
+                                            Your Donation
+                                        </button>
+                                    <?php elseif ($is_already_requested): ?>
+                                        <button type="button" class="btn-primary-db recipient-item-btn" style="background: #9e9e9e; cursor: not-allowed; opacity: 0.85;" disabled title="You have already requested this item">
+                                            ✓ Requested
                                         </button>
                                     <?php else: ?>
-                                        <button type="button" class="btn-primary-db recipient-item-btn" onclick="openRequestModal(<?php echo (int)$item['donation_id']; ?>, '<?php echo htmlspecialchars(addslashes($item['title']), ENT_QUOTES); ?>', '<?php echo htmlspecialchars(addslashes($item['category']), ENT_QUOTES); ?>', <?php echo (int)($item['quantity'] ?? 1); ?>)">
-                                            Request Item
+                                        <button type="button" class="btn-primary-db recipient-item-btn" onclick='openRequestModal(<?php echo (int)$item['donation_id']; ?>, <?php echo json_encode($item['title'], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP); ?>, <?php echo json_encode($item['category'], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP); ?>, <?php echo $rem_qty; ?>)'>
+                                            Request
                                         </button>
                                     <?php endif; ?>
+                                <?php elseif ($is_donor): ?>
+                                    <button type="button" class="btn-primary-db recipient-item-btn" style="background: #78909c; cursor: not-allowed; opacity: 0.9;" disabled title="You donated this item.">
+                                        Your Donation
+                                    </button>
                                 <?php else: ?>
                                     <span style="font-size:12px; color:#888; text-align:center; display:block;">Donor View Only</span>
                                 <?php endif; ?>
@@ -288,7 +295,7 @@ if ($user_role === 'recipient') {
         <div class="recipient-sidebar">
             <div class="recipient-filter-panel">
                 <div class="recipient-filter-title">
-                    🔍 Search & Filter
+                    <i class="fa-solid fa-magnifying-glass"></i>Search & Filter
                 </div>
                 <form method="GET" action="browse_donations.php">
                     <!-- Text Search -->
@@ -346,7 +353,7 @@ if ($user_role === 'recipient') {
 <div id="requestModal" style="display: none; position: fixed; z-index: 9999; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); backdrop-filter: blur(4px); align-items: center; justify-content: center;">
     <div style="background-color: #ffffff; width: 90%; max-width: 520px; max-height: 90vh; overflow-y: auto; border-radius: 16px; padding: 25px 30px; box-shadow: 0 20px 40px rgba(0,0,0,0.2); position: relative;">
         <button type="button" onclick="closeRequestModal()" style="position: absolute; right: 20px; top: 20px; background: none; border: none; font-size: 24px; cursor: pointer; color: #888;">&times;</button>
-        <h3 style="margin-top: 0; color: #1b5e20; font-size: 20px; border-bottom: 2px solid #e8f5e9; padding-bottom: 12px;">🎁 Request Donation Item</h3>
+        <h3 style="margin-top: 0; color: #1b5e20; font-size: 20px; border-bottom: 2px solid #e8f5e9; padding-bottom: 12px;"><i class="fa-solid fa-gift"></i> Request Donation Item</h3>
         <p id="modalItemSubtitle" style="font-size: 13px; color: #555; margin-bottom: 20px;"></p>
 
         <form method="POST" action="browse_donations.php">

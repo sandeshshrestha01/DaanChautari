@@ -1,10 +1,4 @@
 <?php
-/**
- * Daan Chautari — Admin Panel: Manage Donations & Respond to Requests
- * Allows admin to view, edit, update, and delete donations.
- * Dedicated "Respond to Donations" view to approve or reject recipient requests.
- */
-
 //--------------- Bootstrap: DB & Config ----------------─────
 require_once __DIR__ . '/../database/config.php';
 require_once __DIR__ . '/../database/db.php';
@@ -344,44 +338,87 @@ try {
     $total_requests  = $pending_requests = $approved_requests = $rejected_requests = 0;
 }
 
-//--------------- 5. Trend Chart Data (Last 7, 14, or 30 days) ----------------───────
-$chart_days_limit = isset($_GET['days']) && in_array((int)$_GET['days'], [7, 14, 30]) ? (int)$_GET['days'] : 14;
+//--------------- 5. Trend Chart Data (custom From - To range) ----------------───────
+// Returns a date only if the input is a real date in Y-m-d format
+function parse_chart_date($value) {
+    if (!is_string($value)) return null;
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+    return ($date && $date->format('Y-m-d') === $value) ? $date : null;
+}
+
+$today    = new DateTimeImmutable('today');
+$chart_to = parse_chart_date($_GET['to'] ?? null) ?? $today;
+if ($chart_to > $today) $chart_to = $today;
+
+// Default range: the 14 days ending on the "To" date
+$chart_from = parse_chart_date($_GET['from'] ?? null) ?? $chart_to->modify('-13 days');
+if ($chart_from > $today) $chart_from = $today;
+
+// Swap if the dates were picked in reverse order
+if ($chart_from > $chart_to) {
+    [$chart_from, $chart_to] = [$chart_to, $chart_from];
+}
+
+// Limit the range to 30 days (both From and To included)
+if ($chart_from->diff($chart_to)->days > 29) {
+    $chart_from = $chart_to->modify('-29 days');
+}
+
+$range_params = [
+    'start' => $chart_from->format('Y-m-d'),
+    'end'   => $chart_to->modify('+1 day')->format('Y-m-d'), // exclusive, includes all of "To" day
+];
 
 $don_trend_stmt = $pdo->prepare("
     SELECT DATE(donated_at) AS day, COUNT(*) AS count
     FROM donations
-    WHERE donated_at >= DATE_SUB(CURDATE(), INTERVAL :d DAY)
+    WHERE donated_at >= :start AND donated_at < :end
     GROUP BY DATE(donated_at)
-    ORDER BY day ASC
 ");
-$don_trend_stmt->execute(['d' => $chart_days_limit]);
-$don_trend_rows = $don_trend_stmt->fetchAll();
+$don_trend_stmt->execute($range_params);
+$don_by_day = $don_trend_stmt->fetchAll(PDO::FETCH_KEY_PAIR);
 
 $req_trend_stmt = $pdo->prepare("
     SELECT DATE(requested_at) AS day, COUNT(*) AS count
     FROM donation_requests
-    WHERE requested_at >= DATE_SUB(CURDATE(), INTERVAL :d DAY)
+    WHERE requested_at >= :start AND requested_at < :end
     GROUP BY DATE(requested_at)
-    ORDER BY day ASC
 ");
-$req_trend_stmt->execute(['d' => $chart_days_limit]);
-$req_trend_rows = $req_trend_stmt->fetchAll();
+$req_trend_stmt->execute($range_params);
+$req_by_day = $req_trend_stmt->fetchAll(PDO::FETCH_KEY_PAIR);
 
-$don_by_day = [];
-foreach ($don_trend_rows as $r) $don_by_day[$r['day']] = (int)$r['count'];
-$req_by_day = [];
-foreach ($req_trend_rows as $r) $req_by_day[$r['day']] = (int)$r['count'];
+// Up to 31 days = daily, up to 92 days = weekly, longer = monthly
+$span_days = $chart_from->diff($chart_to)->days + 1;
+$group_by  = $span_days <= 31 ? 'day' : ($span_days <= 92 ? 'week' : 'month');
+$same_year = $chart_from->format('Y') === $chart_to->format('Y');
+$buckets   = [];
 
-$chart_labels      = [];
-$chart_don_data    = [];
-$chart_req_data    = [];
+for ($day = $chart_from; $day <= $chart_to; $day = $day->modify('+1 day')) {
+    $date_str = $day->format('Y-m-d');
 
-for ($i = $chart_days_limit - 1; $i >= 0; $i--) {
-    $date_str = date('Y-m-d', strtotime("-$i days"));
-    $chart_labels[]   = date('M d', strtotime($date_str));
-    $chart_don_data[] = $don_by_day[$date_str] ?? 0;
-    $chart_req_data[] = $req_by_day[$date_str] ?? 0;
+    if ($group_by === 'month') {
+        $key   = $day->format('Y-m');
+        $label = $day->format('M Y');
+    } else {
+        // A week is 7 days counted from the "From" date
+        $first = $group_by === 'week'
+            ? $chart_from->modify('+' . (intdiv($chart_from->diff($day)->days, 7) * 7) . ' days')
+            : $day;
+        $key   = $first->format('Y-m-d');
+        $label = $first->format($same_year ? 'M d' : 'M d, Y');
+    }
+
+    if (!isset($buckets[$key])) {
+        $buckets[$key] = ['label' => $label, 'don' => 0, 'req' => 0];
+    }
+
+    $buckets[$key]['don'] += (int)($don_by_day[$date_str] ?? 0);
+    $buckets[$key]['req'] += (int)($req_by_day[$date_str] ?? 0);
 }
+
+$chart_labels   = array_column($buckets, 'label');
+$chart_don_data = array_column($buckets, 'don');
+$chart_req_data = array_column($buckets, 'req');
 $period_new_donations = array_sum($chart_don_data);
 $period_new_requests  = array_sum($chart_req_data);
 
@@ -540,7 +577,7 @@ require_once __DIR__ . '/admin_header.php';
 <!-- --------------------------------------------- STAT CARDS --------------------------------------------- -->
 <div class="dash-stats">
     <div class="dstat-card dstat-green">
-        <div class="dstat-icon">🎁</div>
+        <div class="dstat-icon"><i class="fa-solid fa-gift"></i></div>
         <div>
             <div class="dstat-num"><?php echo number_format($total_donations); ?></div>
             <div class="dstat-label">Total Donations</div>
@@ -590,7 +627,9 @@ require_once __DIR__ . '/admin_header.php';
             </h3>
             <p style="font-size:12px; color:var(--muted); margin-top:2px;">
                 <strong>+<?php echo $period_new_donations; ?> new donations</strong> and
-                <strong>+<?php echo $period_new_requests; ?> aid requests</strong> over the past <?php echo $chart_days_limit; ?> days.
+                <strong>+<?php echo $period_new_requests; ?> aid requests</strong>
+                from <?php echo $chart_from->format('d M Y'); ?> to <?php echo $chart_to->format('d M Y'); ?>.
+                <?php if ($group_by !== 'day'): ?>(<?php echo $group_by; ?>ly totals)<?php endif; ?>
             </p>
         </div>
 
@@ -605,21 +644,73 @@ require_once __DIR__ . '/admin_header.php';
                 </span>
             </div>
 
-            <!-- Time Range Pills -->
-            <div class="chart-time-pills">
+            <!-- Date Range Picker -->
+            <form method="GET" action="manage_donations.php" class="chart-date-range">
                 <?php
+                // Keep the current tab and filters when changing dates
                 $base_q = $_GET;
-                unset($base_q['days']);
-                $q_str = http_build_query($base_q);
-                $sep   = !empty($q_str) ? '&' : '';
+                unset($base_q['from'], $base_q['to'], $base_q['days']);
+                foreach ($base_q as $name => $value):
+                    if (!is_string($value)) continue;
                 ?>
-                <a href="manage_donations.php?<?php echo $q_str . $sep; ?>days=7"
-                   class="chart-time-btn <?php echo $chart_days_limit === 7 ? 'active' : ''; ?>">7 Days</a>
-                <a href="manage_donations.php?<?php echo $q_str . $sep; ?>days=14"
-                   class="chart-time-btn <?php echo $chart_days_limit === 14 ? 'active' : ''; ?>">14 Days</a>
-                <a href="manage_donations.php?<?php echo $q_str . $sep; ?>days=30"
-                   class="chart-time-btn <?php echo $chart_days_limit === 30 ? 'active' : ''; ?>">30 Days</a>
-            </div>
+                    <input type="hidden" name="<?php echo htmlspecialchars($name); ?>"
+                           value="<?php echo htmlspecialchars($value); ?>">
+                <?php endforeach; ?>
+
+                <label for="chart_from">From</label>
+                <input type="date" id="chart_from" name="from" class="form-control" required
+                       value="<?php echo $chart_from->format('Y-m-d'); ?>"
+                       max="<?php echo $today->format('Y-m-d'); ?>">
+
+                <label for="chart_to">To</label>
+                <input type="date" id="chart_to" name="to" class="form-control" required
+                       value="<?php echo $chart_to->format('Y-m-d'); ?>"
+                       max="<?php echo $today->format('Y-m-d'); ?>">
+
+                <button type="submit" class="btn btn-primary">Apply</button>
+                <a href="manage_donations.php?<?php echo htmlspecialchars(http_build_query($base_q)); ?>"
+                   class="btn btn-outline">Reset</a>
+                <small style="font-size:11px; color:var(--muted);">Max 30 days</small>
+            </form>
+
+            <script>
+            // Keep the two pickers within 30 days of each other
+            (function () {
+                const from  = document.getElementById('chart_from');
+                const to    = document.getElementById('chart_to');
+                const DAY   = 86400000;
+                const SPAN  = 29 * DAY; // 30 days including both ends
+                const today = Date.parse(to.max);
+
+                // Ignore empty or half-typed years
+                const ready = input => input.value >= '2000-01-01';
+
+                from.addEventListener('change', function () {
+                    if (!ready(from)) return;
+                    const start = from.valueAsNumber;
+                    const end   = to.valueAsNumber;
+                    if (!(end >= start && end - start <= SPAN)) {
+                        to.valueAsNumber = Math.min(start + SPAN, today);
+                    }
+                });
+
+                to.addEventListener('change', function () {
+                    if (!ready(to)) return;
+                    const start = from.valueAsNumber;
+                    const end   = to.valueAsNumber;
+                    if (!(end >= start && end - start <= SPAN)) {
+                        from.valueAsNumber = end - SPAN;
+                    }
+                });
+            })();
+            </script>
+
+            <style>
+                .chart-date-range { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+                .chart-date-range label { font-size:12px; font-weight:600; color:var(--muted); }
+                .chart-date-range .form-control { width:auto; padding:5px 8px; font-size:12px; }
+                .chart-date-range .btn { padding:6px 12px; font-size:12px; }
+            </style>
         </div>
     </div>
 
@@ -673,9 +764,8 @@ require_once __DIR__ . '/admin_header.php';
 <!-- Filter & Search Card -->
 <form method="GET" action="manage_donations.php" class="user-filter-card">
     <input type="hidden" name="tab" value="donations">
-    <?php if (isset($_GET['days'])): ?>
-        <input type="hidden" name="days" value="<?php echo (int)$_GET['days']; ?>">
-    <?php endif; ?>
+    <input type="hidden" name="from" value="<?php echo $chart_from->format('Y-m-d'); ?>">
+    <input type="hidden" name="to" value="<?php echo $chart_to->format('Y-m-d'); ?>">
 
     <div class="user-filter-left">
         <!-- Search -->
@@ -747,7 +837,7 @@ require_once __DIR__ . '/admin_header.php';
             <?php if (empty($donations_list)): ?>
                 <tr>
                     <td colspan="9" class="td-empty" style="padding: 45px 20px;">
-                        <div style="font-size: 32px; margin-bottom: 8px;">📦</div>
+                        <div style="font-size: 32px; margin-bottom: 8px;"><i class="fa-solid fa-box"></i></div>
                         <p style="font-weight: 600; color:var(--text); margin-bottom: 4px;">No donations found matching your criteria.</p>
                         <p style="font-size: 12px; color:var(--muted);">Try adjusting your search query or reset the category/status filters.</p>
                     </td>
@@ -758,7 +848,7 @@ require_once __DIR__ . '/admin_header.php';
                     $img_src       = item_photo_src($don['img_url'] ?? '', BASE_URL);
                     $badge_class   = status_badge($don['status']);
                     $cat_cls       = cat_badge($don['category']);
-                   
+
                     $total_qty     = (int)$don['quantity'];
                     $approved_qty  = (int)$don['approved_qty'];
                     $remaining_qty = max(0, $total_qty - $approved_qty);
@@ -851,13 +941,13 @@ require_once __DIR__ . '/admin_header.php';
                             <a href="manage_donations.php?tab=requests&donation_id=<?php echo $did; ?>&status=pending"
                                class="btn-respond-tag has-pending"
                                title="Respond to <?php echo $pnd_req_count; ?> pending requests">
-                                💬 Respond (<?php echo $pnd_req_count; ?>)
+                                Respond (<?php echo $pnd_req_count; ?>)
                             </a>
                         <?php elseif ($tot_req_count > 0): ?>
                             <a href="manage_donations.php?tab=requests&donation_id=<?php echo $did; ?>"
                                class="btn-respond-tag"
                                title="View <?php echo $tot_req_count; ?> requests">
-                                👁 <?php echo $tot_req_count; ?> reqs
+                                 <?php echo $tot_req_count; ?> approved
                             </a>
                         <?php else: ?>
                             <span style="color:var(--muted); font-size:11.5px;">No reqs</span>
@@ -913,7 +1003,7 @@ require_once __DIR__ . '/admin_header.php';
 </div>
 
 <?php else: ?>
-<!-- 
+<!--
      TAB 2: RESPOND TO DONATIONS (Donation Requests)
      -------------------- -->
 
@@ -934,6 +1024,8 @@ require_once __DIR__ . '/admin_header.php';
 <!-- Filter & Search Card for Requests -->
 <form method="GET" action="manage_donations.php" class="user-filter-card">
     <input type="hidden" name="tab" value="requests">
+    <input type="hidden" name="from" value="<?php echo $chart_from->format('Y-m-d'); ?>">
+    <input type="hidden" name="to" value="<?php echo $chart_to->format('Y-m-d'); ?>">
     <?php if ($filter_don_id > 0): ?>
         <input type="hidden" name="donation_id" value="<?php echo $filter_don_id; ?>">
     <?php endif; ?>
@@ -1034,7 +1126,7 @@ require_once __DIR__ . '/admin_header.php';
                                         &nbsp;•&nbsp;📞<?php echo htmlspecialchars($req['recipient_phone']); ?>
                                     <?php endif; ?>
                                 </div>
-                                
+
                             </div>
                         </div>
                     </td>
@@ -1168,7 +1260,7 @@ require_once __DIR__ . '/admin_header.php';
     <div class="admin-modal-card" style="max-width: 620px;">
         <div class="admin-modal-hdr">
             <h3 id="viewModalTitle">
-                <span id="viewModalEmoji">📦</span> <span id="viewModalHeaderTitle">Donation Overview</span>
+                <span id="viewModalEmoji"><i class="fa-solid fa-box"></i></span> <span id="viewModalHeaderTitle">Donation Overview</span>
             </h3>
             <button type="button" class="admin-modal-close" onclick="closeViewModal()">✕</button>
         </div>
@@ -1226,7 +1318,7 @@ require_once __DIR__ . '/admin_header.php';
 
         <div class="admin-modal-foot">
             <a href="#" id="viewModalRespondLink" class="btn btn-primary" style="display:none;">
-                💬 View & Respond to Requests
+                <i class="fa-solid fa-envelope"></i> View & Respond to Requests
             </a>
             <button type="button" class="btn btn-outline" onclick="closeViewModal()">Close</button>
         </div>
@@ -1519,7 +1611,7 @@ function confirmApproveRequest(id, recipient, qty, remaining, total) {
 
     Swal.fire({
         title: 'Approve Request?',
-        html: `Approve request #REQ-<strong>${id}</strong> for <strong>${recipient}</strong> (${qty} unit${qty > 1 ? 's' : ''})?<br><small style="color:#2e7d32;">Stock remaining after approval: <strong>${remaining - qty}</strong> units.</small>`,
+        html: `Approve request <strong>${id}</strong> for <strong>${recipient}</strong> (${qty} unit${qty > 1 ? 's' : ''})?<br><small style="color:#2e7d32;">Stock remaining after approval: <strong>${remaining - qty}</strong> units.</small>`,
         icon: 'question',
         showCancelButton: true,
         confirmButtonColor: '#2e7d32',

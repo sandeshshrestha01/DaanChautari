@@ -99,7 +99,7 @@ include_once "../includes/header.php";
 
         <div class="service-card">
             <div class="service-icon-wrap" style="background:linear-gradient(135deg,#fce4ec,#f8bbd0);">
-                <span>🧑‍🤝‍🧑</span>
+                <span>🧑‍<i class="fa-solid fa-handshake"></i>‍🧑</span>
             </div>
             <div class="service-body">
                 <h3>Volunteer Network</h3>

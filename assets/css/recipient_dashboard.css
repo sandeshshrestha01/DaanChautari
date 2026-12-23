@@ -1,7 +1,4 @@
-/*----------------------------------
- * Daan Chautari — Recipient Dashboard Dedicated Stylesheet
- * Handles recipient layout grid, metric stats, donation item cards, filters, and tables.
- ----------------------------------*/
+/*---------------------------------- Recipient Dashboard Dedicated Stylesheet * Handles recipient layout grid, metric stats, donation item cards, filters, and tables.----------------------------------*/
 
 .recipient-page-wrap {
   padding-top: 100px;
@@ -123,7 +120,9 @@
   flex-direction: column;
   justify-content: space-between;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
 .recipient-item-card:hover {
@@ -375,6 +374,116 @@
   font-size: 14px;
 }
 
+.request-action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.btn-edit-request {
+  padding: 5px 10px;
+  font-size: 12px;
+  background: #1976d2;
+  color: #fff;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.btn-edit-request:hover {
+  background: #125ca1;
+}
+.request-modal-overlay {
+  position: fixed;
+  z-index: 10000;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(4px);
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+}
+.request-modal-card {
+  background: #fff;
+  width: 100%;
+  max-width: 480px;
+  border-radius: 16px;
+  padding: 25px 28px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+  position: relative;
+  animation: slideUp 0.3s ease-out;
+}
+.request-modal-close {
+  position: absolute;
+  right: 18px;
+  top: 12px;
+  background: none;
+  border: 0;
+  font-size: 27px;
+  color: #888;
+  cursor: pointer;
+}
+.request-modal-heading {
+  margin: 0 30px 8px 0;
+  color: #1b5e20;
+  font-size: 21px;
+  border-bottom: 2px solid #e8f5e9;
+  padding-bottom: 12px;
+}
+.request-modal-description {
+  color: #666;
+  font-size: 13px;
+  margin: 0 0 18px;
+}
+.request-modal-field {
+  margin: 0 0 15px;
+}
+.request-modal-field label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #333;
+}
+.request-modal-field input,
+.request-modal-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+}
+.request-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+.request-modal-cancel,
+.request-modal-submit {
+  padding: 10px 17px;
+  border: 0;
+  border-radius: 7px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.request-modal-cancel {
+  background: #e0e0e0;
+  color: #444;
+}
+.request-modal-submit {
+  background: #2e7d32;
+  color: #fff;
+}
+@media (max-width: 520px) {
+  .request-modal-card {
+    padding: 22px 18px;
+  }
+  .request-action-buttons {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
 /* Responsive Overrides */
 @media (max-width: 992px) {
   .recipient-metrics-grid {
@@ -514,7 +623,10 @@
   border-radius: 16px;
   overflow: hidden;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
-  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease,
+    border-color 0.25s ease;
   width: calc(50% - 10px);
   min-width: 280px;
 }
@@ -561,7 +673,7 @@
 
 .browse-placeholder-emoji {
   font-size: 42px;
-  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.08));
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.08));
 }
 
 .browse-placeholder-text {

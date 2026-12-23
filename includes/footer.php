@@ -31,7 +31,7 @@
             <div class="footer-col ">
                 <h3>Get In Touch</h3>
                 <ul>
-                    <li><span class="contact-icon">📍</span> Lalitpur, Nepal</li>
+                    <li><span class="contact-icon"><i class="fa-solid fa-location-pin"></i></span> Lalitpur, Nepal</li>
                     <li><span class="contact-icon">📞</span> +977-1-5555555</li>
                     <li><span class="contact-icon">✉️</span> info@danchautari.org</li>
                     <li><span class="contact-icon">🕒</span> Sun - Fri: 9:00 AM - 5:00 PM</li>

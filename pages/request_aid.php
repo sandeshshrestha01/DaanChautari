@@ -204,7 +204,7 @@ include_once "../includes/header.php";
 
                 <!-- Submit Button -->
                 <button type="submit" class="btn-primary-db request-aid-submit-btn">
-                    🚀 Post Support Request
+                     Post Support Request
                 </button>
             </form>
         </div>

@@ -1,7 +1,4 @@
-/* ============================================================
-   Database Error Page — Dan Chautari
-   Styles for the catch block error page in database/db.php
-   ============================================================ */
+/* ===========================Database Error Page =========================== */
 
 *, *::before, *::after {
     box-sizing: border-box;

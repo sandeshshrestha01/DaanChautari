@@ -93,11 +93,11 @@ $old = $_POST ?? [];
 </section>
 
 <!-- Wave Divider -->
-<div class="vol-wave">
+<!-- <div class="vol-wave">
     <svg viewBox="0 0 1200 60" preserveAspectRatio="none">
         <path d="M0,0 C300,60 900,60 1200,0 L1200,60 L0,60 Z" fill="#1b5e20"/>
     </svg>
-</div>
+</div> -->
 
 <!-- --------MAIN SECTION ---------->
 <section class="vol-section">
@@ -115,28 +115,28 @@ $old = $_POST ?? [];
 
             <div class="vol-perks">
                 <div class="vol-perk-item">
-                    <div class="vol-perk-icon">🤝</div>
+                    <div class="vol-perk-icon"><i class="fa-solid fa-handshake"></i></div>
                     <div class="vol-perk-text">
                         <strong>Community Connection</strong>
                         <span>Work alongside passionate people who care about social good.</span>
                     </div>
                 </div>
                 <div class="vol-perk-item">
-                    <div class="vol-perk-icon">📋</div>
+                    <div class="vol-perk-icon"><i class="fa-solid fa-book-open"></i></div>
                     <div class="vol-perk-text">
                         <strong>Volunteer Certificate</strong>
                         <span>Receive an official recognition letter after active service.</span>
                     </div>
                 </div>
                 <div class="vol-perk-item">
-                    <div class="vol-perk-icon">📍</div>
+                    <div class="vol-perk-icon"><i class="fa-solid fa-location-pin"></i></div>
                     <div class="vol-perk-text">
                         <strong>Work Near You</strong>
                         <span>Volunteer opportunities matched to your town and schedule.</span>
                     </div>
                 </div>
                 <div class="vol-perk-item">
-                    <div class="vol-perk-icon">⚡</div>
+                    <div class="vol-perk-icon"><i class="fa-solid fa-bolt"></i></div>
                     <div class="vol-perk-text">
                         <strong>Flexible Commitment</strong>
                         <span>Choose hours that fit your lifestyle — weekends or weekdays.</span>
@@ -165,7 +165,7 @@ $old = $_POST ?? [];
 
             <!-- Form Header -->
             <div class="vol-form-header">
-                <div class="vol-form-header-icon">🙋</div>
+                <div class="vol-form-header-icon"><i class="fa-solid fa-hand-holding-heart"></i></div>
                 <div>
                     <h3>Volunteer Registration Form</h3>
                     <p>Fill in the details below — our team reviews applications within 48 hours.</p>
@@ -227,7 +227,7 @@ $old = $_POST ?? [];
                     <input type="hidden" name="action" value="volunteer_register">
 
                     <!----------------- SECTION 1: Personal Information--------------- -->
-                    <div class="vf-section-label">👤 Personal Information</div>
+                    <div class="vf-section-label"><i class="fa-solid fa-user"></i> Personal Information</div>
 
                     <div class="vf-row">
                         <div class="vf-group">
@@ -272,7 +272,7 @@ $old = $_POST ?? [];
                     <div class="vf-divider"></div>
 
                     <!----------------- SECTION 2: Location--------------- -->
-                    <div class="vf-section-label">📍 Location Details</div>
+                    <div class="vf-section-label"><i class="fa-solid fa-location-pin"></i> Location Details</div>
 
                     <div class="vf-row">
                         <div class="vf-group">
@@ -304,7 +304,7 @@ $old = $_POST ?? [];
                     <div class="vf-divider"></div>
 
                     <!----------------- SECTION 3: Skills & Availability--------------- -->
-                    <div class="vf-section-label">⚡ Skills & Availability</div>
+                    <div class="vf-section-label"><i class="fa-solid fa-bolt"></i> Skills & Availability</div>
 
                     <!-- Skills Tag Input -->
                     <div class="vf-group">
@@ -360,7 +360,7 @@ $old = $_POST ?? [];
                     <!-- Submit -->
                     <div class="vol-submit-area">
                         <button type="submit" class="vol-submit-btn" id="volunteerSubmitBtn">
-                            <span>🚀</span> Submit Volunteer Application
+                            <span></span> Submit Volunteer Application
                         </button>
                         <p class="vol-privacy-note">
                             🔒 Your information is secure and will only be used for volunteer coordination.

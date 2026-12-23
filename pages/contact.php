@@ -108,7 +108,7 @@ try {
 
             <div class="contact-cards">
                 <div class="contact-info-card">
-                    <div class="ci-icon" style="background:#e8f5e9;">📍</div>
+                    <div class="ci-icon" style="background:#e8f5e9;"><i class="fa-solid fa-location-pin"></i></div>
                     <div>
                         <h4>Our Office</h4>
                         <p>Kupondole, Lalitpur<br>Bagmati Province, Nepal</p>
@@ -142,7 +142,7 @@ try {
                 <p style="font-weight:700;color:#1a2618;margin-bottom:12px;">Quick Actions</p>
                 <a href="donate.php" class="cql-btn">🤲 Make a Donation</a>
                 <a href="../auth/signup.php" class="cql-btn">🙏 Register as Recipient</a>
-                <a href="../auth/signup.php" class="cql-btn">🧑‍🤝‍🧑 Join as Volunteer</a>
+                <a href="../auth/signup.php" class="cql-btn">🧑‍<i class="fa-solid fa-handshake"></i>‍🧑 Join as Volunteer</a>
             </div>
         </div>
 

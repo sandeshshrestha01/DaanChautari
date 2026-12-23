@@ -326,7 +326,7 @@ try {
             <!-- Incoming Requests on my donations -->
             <div class="db-panel">
                 <div class="db-panel-title">
-                    <span>🔔 Requests on My Donations</span>
+                    <span><i class="fa-solid fa-bell"></i>Requests on My Donations</span>
                     <span style="font-size:13px; color:#999; font-weight:400;"><?php echo count($incoming_requests); ?> total</span>
                 </div>
 
@@ -458,10 +458,10 @@ try {
                 <div class="db-panel-title" style="color:#255027;">💡 Donor Tips</div>
                 <ul style="list-style:none; padding:0; font-size:13px; color:#343e2e; line-height:2;">
                     <li>✅ Add a clear description to get faster requests</li>
-                    <li>📍 List your correct town so nearby recipients find you</li>
-                    <li>🔔 Requests are reviewed and approved by our admin team</li>
+                    <li><i class="fa-solid fa-location-pin"></i> List your correct town so nearby recipients find you</li>
+                    <li><i class="fa-solid fa-bell"></i>Requests are reviewed and approved by our admin team</li>
                     <li>🗑 You can remove listings that are still "Available"</li>
-                    <li>🎁 Every donation makes a real difference — thank you!</li>
+                    <li><i class="fa-solid fa-gift"></i> Every donation makes a real difference — thank you!</li>
                 </ul>
             </div>
 

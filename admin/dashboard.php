@@ -172,7 +172,7 @@ try {
 <!----------------- Stat Cards ----------------------------───---------->
 <div class="dash-stats">
     <div class="dstat-card dstat-green">
-        <div class="dstat-icon">🎁</div>
+        <div class="dstat-icon"><i class="fa-solid fa-gift"></i></div>
         <div class="dstat-body">
             <div class="dstat-num"><?php echo number_format($total_donations); ?></div>
             <div class="dstat-label">Total Donations</div>
@@ -354,22 +354,22 @@ try {
             </div>
             <div class="dquick-list">
                 <a href="manage_donations.php?tab=donations&status=requested" class="dquick-item">
-                    <span class="dq-icon dq-green">🎁</span>
+                    <span class="dq-icon dq-green"><i class="fa-solid fa-gift"></i></span>
                     <span>Review Pending Donations</span>
                     <span class="dq-arrow">›</span>
                 </a>
                 <a href="manage_donations.php?tab=requests&status=pending" class="dquick-item">
-                    <span class="dq-icon dq-blue">💬</span>
+                    <span class="dq-icon dq-blue"><i class="fa-solid fa-envelope"></i></span>
                     <span>Respond to Requests</span>
                     <span class="dq-arrow">›</span>
                 </a>
                 <a href="manage_users.php" class="dquick-item">
-                    <span class="dq-icon dq-teal">👥</span>
+                    <span class="dq-icon dq-teal"><i class="fa-solid fa-user"></i></span>
                     <span>Approve New Volunteers</span>
                     <span class="dq-arrow">›</span>
                 </a>
                 <a href="manage_donations.php?tab=donations" class="dquick-item">
-                    <span class="dq-icon dq-orange">📋</span>
+                    <span class="dq-icon dq-orange"><i class="fa-solid fa-book-open"></i></span>
                     <span>Manage Donation Listings</span>
                     <span class="dq-arrow">›</span>
                 </a>

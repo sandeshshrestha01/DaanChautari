@@ -1,10 +1,4 @@
 <?php
-/**
- * Daan Chautari — Admin Panel: Manage Users & Community
- * Features user management, volunteer approval/management, filter controls,
- * and an interactive registration trend line chart.
- */
-
 //--------------- Handle POST & CSV Export BEFORE any HTML output ----------------───
 require_once __DIR__ . '/../database/config.php';
 require_once __DIR__ . '/../database/db.php';
@@ -252,29 +246,53 @@ $active_users     = (int)$pdo->query("SELECT COUNT(*) FROM users WHERE status = 
 $active_rate      = $total_users > 0 ? round(($active_users / $total_users) * 100) : 100;
 
 //--------------- 4. Line Chart Data Preparation ----------------------------──────
-// Time range: 7, 14, or 30 days
-$chart_days_limit = isset($_GET['days']) && in_array((int)$_GET['days'], [7, 14, 30]) ? (int)$_GET['days'] : 14;
+// Time range: custom From - To dates
+// Returns a date only if the input is a real date in Y-m-d format
+function parse_chart_date($value) {
+    if (!is_string($value)) return null;
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+    return ($date && $date->format('Y-m-d') === $value) ? $date : null;
+}
+
+$today    = new DateTimeImmutable('today');
+$earliest = new DateTimeImmutable('2000-01-01'); // guards against typos like year 0026
+$chart_to = parse_chart_date($_GET['to'] ?? null) ?? $today;
+$chart_to = max($earliest, min($chart_to, $today));
+
+// Default range: the 14 days ending on the "To" date
+$chart_from = parse_chart_date($_GET['from'] ?? null) ?? $chart_to->modify('-13 days');
+$chart_from = max($earliest, min($chart_from, $today));
+
+// Swap if the dates were picked in reverse order
+if ($chart_from > $chart_to) {
+    [$chart_from, $chart_to] = [$chart_to, $chart_from];
+}
+
+$range_params = [
+    'start' => $chart_from->format('Y-m-d'),
+    'end'   => $chart_to->modify('+1 day')->format('Y-m-d'), // exclusive, includes all of "To" day
+];
 
 // Daily user registrations by role
 $user_reg_stmt = $pdo->prepare("
     SELECT DATE(created_at) AS reg_day, role, COUNT(*) AS count
     FROM users
-    WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL :d DAY)
+    WHERE created_at >= :start AND created_at < :end
     GROUP BY DATE(created_at), role
     ORDER BY reg_day ASC
 ");
-$user_reg_stmt->execute(['d' => $chart_days_limit]);
+$user_reg_stmt->execute($range_params);
 $user_reg_rows = $user_reg_stmt->fetchAll();
 
 // Daily volunteer applications
 $vol_app_stmt = $pdo->prepare("
     SELECT DATE(submitted_at) AS sub_day, COUNT(*) AS count
     FROM volunteers
-    WHERE submitted_at >= DATE_SUB(CURDATE(), INTERVAL :d DAY)
+    WHERE submitted_at >= :start AND submitted_at < :end
     GROUP BY DATE(submitted_at)
     ORDER BY sub_day ASC
 ");
-$vol_app_stmt->execute(['d' => $chart_days_limit]);
+$vol_app_stmt->execute($range_params);
 $vol_app_rows = $vol_app_stmt->fetchAll();
 
 // Map DB rows to lookup arrays
@@ -295,29 +313,47 @@ foreach ($vol_app_rows as $row) {
     $volunteers_by_day[$row['sub_day']] = (int)$row['count'];
 }
 
-// Generate continuous dates array for chart
-$chart_labels     = [];
-$chart_total_data = [];
-$chart_donor_data = [];
-$chart_recip_data = [];
-$chart_vol_data   = [];
+// Group the bars so every one can be labelled:
+// up to 31 days = daily, up to 92 days = weekly, longer = monthly
+$span_days = $chart_from->diff($chart_to)->days + 1;
+$group_by  = $span_days <= 31 ? 'day' : ($span_days <= 92 ? 'week' : 'month');
+$same_year = $chart_from->format('Y') === $chart_to->format('Y');
+$buckets   = [];
 
-for ($i = $chart_days_limit - 1; $i >= 0; $i--) {
-    $date_str = date('Y-m-d', strtotime("-$i days"));
-    $display_label = date('M d', strtotime($date_str));
-    
+for ($day = $chart_from; $day <= $chart_to; $day = $day->modify('+1 day')) {
+    $date_str = $day->format('Y-m-d');
+
+    if ($group_by === 'month') {
+        $key   = $day->format('Y-m');
+        $label = $day->format('M Y');
+    } else {
+        // A week is 7 days counted from the "From" date, labelled by its first day
+        $first = $group_by === 'week'
+            ? $chart_from->modify('+' . (intdiv($chart_from->diff($day)->days, 7) * 7) . ' days')
+            : $day;
+        $key   = $first->format('Y-m-d');
+        $label = $first->format($same_year ? 'M d' : 'M d, Y');
+    }
+
+    if (!isset($buckets[$key])) {
+        $buckets[$key] = ['label' => $label, 'total' => 0, 'donor' => 0, 'recip' => 0, 'vol' => 0];
+    }
+
     $d_count = $donors_by_day[$date_str]     ?? 0;
     $r_count = $recipients_by_day[$date_str] ?? 0;
     $a_count = $admins_by_day[$date_str]     ?? 0;
-    $v_count = $volunteers_by_day[$date_str] ?? 0;
-    $t_count = $d_count + $r_count + $a_count;
 
-    $chart_labels[]     = $display_label;
-    $chart_donor_data[] = $d_count;
-    $chart_recip_data[] = $r_count;
-    $chart_vol_data[]   = $v_count;
-    $chart_total_data[] = $t_count;
+    $buckets[$key]['donor'] += $d_count;
+    $buckets[$key]['recip'] += $r_count;
+    $buckets[$key]['vol']   += $volunteers_by_day[$date_str] ?? 0;
+    $buckets[$key]['total'] += $d_count + $r_count + $a_count;
 }
+
+$chart_labels     = array_column($buckets, 'label');
+$chart_total_data = array_column($buckets, 'total');
+$chart_donor_data = array_column($buckets, 'donor');
+$chart_recip_data = array_column($buckets, 'recip');
+$chart_vol_data   = array_column($buckets, 'vol');
 
 $period_new_users = array_sum($chart_total_data);
 $period_new_vols  = array_sum($chart_vol_data);
@@ -426,7 +462,7 @@ require_once __DIR__ . '/admin_header.php';
     </div>
 
     <div class="dstat-card dstat-blue">
-        <div class="dstat-icon">🎁</div>
+        <div class="dstat-icon"><i class="fa-solid fa-gift"></i></div>
         <div>
             <div class="dstat-num"><?php echo number_format($total_donors); ?></div>
             <div class="dstat-label">Active Donors</div>
@@ -471,7 +507,8 @@ require_once __DIR__ . '/admin_header.php';
                 <?php if ($period_new_vols > 0): ?>
                     and <strong>+<?php echo $period_new_vols; ?> volunteer applications</strong>
                 <?php endif; ?>
-                over the last <?php echo $chart_days_limit; ?> days.
+                from <?php echo $chart_from->format('d M Y'); ?> to <?php echo $chart_to->format('d M Y'); ?>.
+                <?php if ($group_by !== 'day'): ?>(<?php echo $group_by; ?>ly totals)<?php endif; ?>
             </p>
         </div>
 
@@ -492,21 +529,40 @@ require_once __DIR__ . '/admin_header.php';
                 </span>
             </div>
 
-            <!-- Time Range Pills -->
-            <div class="chart-time-pills">
+            <!-- Date Range Picker -->
+            <form method="GET" action="manage_users.php" class="chart-date-range">
                 <?php
+                // Keep the current tab and filters when changing dates
                 $base_params = $_GET;
-                unset($base_params['days']);
-                $q_str = http_build_query($base_params);
-                $sep = !empty($q_str) ? '&' : '';
+                unset($base_params['from'], $base_params['to'], $base_params['days']);
+                foreach ($base_params as $name => $value):
+                    if (!is_string($value)) continue;
                 ?>
-                <a href="manage_users.php?<?php echo $q_str . $sep; ?>days=7"
-                   class="chart-time-btn <?php echo $chart_days_limit === 7 ? 'active' : ''; ?>">7 Days</a>
-                <a href="manage_users.php?<?php echo $q_str . $sep; ?>days=14"
-                   class="chart-time-btn <?php echo $chart_days_limit === 14 ? 'active' : ''; ?>">14 Days</a>
-                <a href="manage_users.php?<?php echo $q_str . $sep; ?>days=30"
-                   class="chart-time-btn <?php echo $chart_days_limit === 30 ? 'active' : ''; ?>">30 Days</a>
-            </div>
+                    <input type="hidden" name="<?php echo htmlspecialchars($name); ?>"
+                           value="<?php echo htmlspecialchars($value); ?>">
+                <?php endforeach; ?>
+
+                <label for="chart_from">From</label>
+                <input type="date" id="chart_from" name="from" class="form-control" required
+                       value="<?php echo $chart_from->format('Y-m-d'); ?>"
+                       min="2000-01-01" max="<?php echo $today->format('Y-m-d'); ?>">
+
+                <label for="chart_to">To</label>
+                <input type="date" id="chart_to" name="to" class="form-control" required
+                       value="<?php echo $chart_to->format('Y-m-d'); ?>"
+                       min="2000-01-01" max="<?php echo $today->format('Y-m-d'); ?>">
+
+                <button type="submit" class="btn btn-primary">Apply</button>
+                <a href="manage_users.php?<?php echo htmlspecialchars(http_build_query($base_params)); ?>"
+                   class="btn btn-outline">Reset</a>
+            </form>
+
+            <style>
+                .chart-date-range { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+                .chart-date-range label { font-size:12px; font-weight:600; color:var(--muted); }
+                .chart-date-range .form-control { width:auto; padding:5px 8px; font-size:12px; }
+                .chart-date-range .btn { padding:6px 12px; font-size:12px; }
+            </style>
         </div>
     </div>
 
@@ -556,8 +612,9 @@ require_once __DIR__ . '/admin_header.php';
         <?php if ($role_filter !== 'all'): ?>
             <input type="hidden" name="role" value="<?php echo htmlspecialchars($role_filter); ?>">
         <?php endif; ?>
-        <?php if ($chart_days_limit !== 14): ?>
-            <input type="hidden" name="days" value="<?php echo $chart_days_limit; ?>">
+        <?php if (isset($_GET['from']) || isset($_GET['to'])): ?>
+            <input type="hidden" name="from" value="<?php echo $chart_from->format('Y-m-d'); ?>">
+            <input type="hidden" name="to" value="<?php echo $chart_to->format('Y-m-d'); ?>">
         <?php endif; ?>
 
         <!-- Search Input -->
@@ -637,7 +694,7 @@ require_once __DIR__ . '/admin_header.php';
                     <tr>
                         <td colspan="8" class="td-empty">
                             <div class="empty-state">
-                                <div class="ei">🤝</div>
+                                <div class="ei"><i class="fa-solid fa-handshake"></i></div>
                                 <h3>No volunteer records found</h3>
                                 <p>No volunteers match your selected search or filter criteria.</p>
                             </div>
@@ -811,7 +868,7 @@ require_once __DIR__ . '/admin_header.php';
                                         ?>;"><?php echo $u_init; ?></div>
                                     <?php endif; ?>
                                     <span class="u-role-icon <?php echo $u_role; ?>" title="<?php echo ucfirst($u_role); ?>">
-                                        <?php echo match($u_role) { 'admin' => '★', 'recipient' => '🤲', default => '🎁' }; ?>
+                                        <?php echo match($u_role) { 'admin' => '★', 'recipient' => '🤲', default => '<i class="fa-solid fa-gift"></i>' }; ?>
                                     </span>
                                 </div>
                                 <div>

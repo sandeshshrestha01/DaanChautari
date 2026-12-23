@@ -65,7 +65,7 @@ include_once "../includes/header.php";
                     <p>Donor lists goods</p>
                 </div>
                 <div class="story-card sc2">
-                    <span>🤝</span>
+                    <span><i class="fa-solid fa-handshake"></i></span>
                     <p>We coordinate</p>
                 </div>
                 <div class="story-card sc3">
