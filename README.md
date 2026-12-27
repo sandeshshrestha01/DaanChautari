@@ -65,4 +65,8 @@ pages/      Home, about, services, donate, contact and profile
 
 index.php   Redirects to the home page
 
+<<<<<<< Updated upstream
 ```
+=======
+```
+>>>>>>> Stashed changes
