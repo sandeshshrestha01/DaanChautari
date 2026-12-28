@@ -26,10 +26,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($user) {
                 // Generate random 6-digit OTP
                 $otp = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-                $expiry = date('Y-m-d H:i:s', strtotime('+2 minutes'));//2 menutes 
+                $expiry = date('Y-m-d H:i:s', strtotime('+1 minutes'));//1 min
 
                 // Save OTP to DB
-                $update = $pdo->prepare("UPDATE users SET reset_otp = :otp, otp_expiry = :expiry WHERE user_id = :id");
+                $update = $pdo->prepare("UPDATE users SET reset_otp = :otp, otp_expiry = :expiry, otp_attempts = 0 WHERE user_id = :id");
                 $update->execute([
                     'otp'    => $otp,
                     'expiry' => $expiry,
@@ -40,6 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $sent = send_otp_email($user['email'], $user['full_name'], $otp);
 
                 if ($sent) {
+                    unset($_SESSION['otp_verified']);
                     $_SESSION['reset_email'] = $user['email'];
                     set_flash_message('success', 'A 6-digit OTP has been sent to your email address.');
                     header("Location: verify_otp.php");
@@ -75,7 +76,7 @@ include_once "../includes/header.php";
 
             <h2>Reset Password</h2>
             <p class="auth-desc">
-                Enter the email address registered with your Daan Chautari account.
+                 Check your Gmail inbox for a 6-digit verification code. It expires in 1 minute.
             </p>
 
             <?php if (!empty($error)): ?>
