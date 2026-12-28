@@ -192,17 +192,18 @@ if (!function_exists('item_photo_src')) {
         </a>
     </nav>
 
-    <div class="sidebar-foot">
-        <a href="<?php echo BASE_URL; ?>auth/logout.php"
-           onclick="return confirm('Log out of the admin panel?')">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/>
-                <polyline points="16 17 21 12 16 7"/>
-                <line x1="21" y1="12" x2="9" y2="12"/>
-            </svg>
-            Sign Out
-        </a>
-    </div>
+<div class="sidebar-foot">
+    <a href="<?php echo BASE_URL; ?>auth/logout.php"
+       id="adminLogoutConfirmBtn">
+        <svg width="16" height="16" viewBox="0 0 24 24"
+             fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/>
+            <polyline points="16 17 21 12 16 7"/>
+            <line x1="21" y1="12" x2="9" y2="12"/>
+        </svg>
+        Log Out
+    </a>
+</div>
 </aside>
 
 <!-- ----------- MAIN ----------- -->
@@ -248,6 +249,39 @@ if (!function_exists('item_photo_src')) {
             position: 'top-end'
         });
     });
+
+    document.addEventListener('DOMContentLoaded', function () {
+
+    const logoutBtn = document.getElementById('adminLogoutConfirmBtn');
+
+    if (logoutBtn) {
+        logoutBtn.addEventListener('click', function(e) {
+
+            e.preventDefault();
+
+            Swal.fire({
+                title: 'Logout?',
+                text: 'Are you sure you want to log out of the admin panel?',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: 'Yes, Logout',
+                cancelButtonText: 'Cancel',
+                confirmButtonColor: '#198c3c',
+                cancelButtonColor: '#555555',
+                reverseButtons: true,
+                allowOutsideClick: false
+            }).then((result) => {
+
+                if (result.isConfirmed) {
+                    window.location.href = logoutBtn.href;
+                }
+
+            });
+        });
+    }
+
+});
+
     </script>
     <?php endif; ?>
 

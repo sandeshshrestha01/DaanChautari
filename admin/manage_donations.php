@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../database/config.php';
 require_once __DIR__ . '/../database/db.php';
 
+
 // Auth Guard: Admin only
 if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] !== 'admin') {
     set_flash_message('error', 'Unauthorized access. Please log in as an administrator.');
@@ -12,6 +13,25 @@ if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] !== 'admin') {
 
 $admin_id   = (int)$_SESSION['user_id'];
 $page_title = 'Manage Donations';
+
+// Keep every donation status consistent with the approved request quantities.
+// This also corrects older records whose status remained Unavailable after stock was increased.
+try {
+    $pdo->exec("
+        UPDATE donations d
+        SET d.status = CASE
+            WHEN d.quantity > COALESCE((
+                SELECT SUM(dr.quantity)
+                FROM donation_requests dr
+                WHERE dr.donation_id = d.donation_id
+                  AND dr.status = 'approved'
+            ), 0) THEN 'available'
+            ELSE 'not_available'
+        END
+    ");
+} catch (PDOException $e) {
+    // Continue loading the admin page if status synchronization is unavailable.
+}
 
 //--------------- 1. CSV Export Handler ----------------───────
 if (isset($_GET['export']) && $_GET['export'] === 'csv') {
@@ -82,10 +102,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $quantity    = (int)($_POST['quantity'] ?? 1);
         $town        = trim(filter_input(INPUT_POST, 'town', FILTER_SANITIZE_SPECIAL_CHARS) ?? '');
         $description = trim($_POST['description'] ?? '');
-        $status      = in_array($_POST['status'] ?? '', ['available', 'not_available'])
-                       ? $_POST['status'] : 'available';
 
-        if ($donation_id <= 0 || empty($title) || empty($category) || $quantity < 1 || empty($town)) {
+        if ($donation_id <= 0 || $title === '' || $category === '' || $quantity < 1 || $town === '') {
             set_flash_message('error', 'Please fill in all required fields (Title, Category, Quantity >= 1, Town).');
         } else {
             try {
@@ -97,6 +115,23 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 if (!$cur_don) {
                     set_flash_message('error', 'Donation item not found.');
                 } else {
+                    // Approved quantities cannot be removed by editing the total stock.
+                    $approved_qty_stmt = $pdo->prepare("
+                        SELECT COALESCE(SUM(quantity), 0)
+                        FROM donation_requests
+                        WHERE donation_id = :id AND status = 'approved'
+                    ");
+                    $approved_qty_stmt->execute(['id' => $donation_id]);
+                    $approved_qty = (int)$approved_qty_stmt->fetchColumn();
+
+                    if ($quantity < $approved_qty) {
+                        set_flash_message('error', "Total quantity cannot be less than {$approved_qty} item(s) already approved for recipients.");
+                        header("Location: manage_donations.php?tab=donations");
+                        exit;
+                    }
+
+                    // Status is stock-driven, not manually selected.
+                    $status = ($quantity > $approved_qty) ? 'available' : 'not_available';
                     $photo_path = $cur_don['img_url'];
 
                     // Image Upload Handler if a new file was provided
@@ -230,8 +265,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     // Action: Respond to Donation Request (Approve / Reject / Reset)
     if ($action === 'update_request') {
         $req_id    = (int)($_POST['request_id'] ?? 0);
-        $newstatus = in_array($_POST['new_status'] ?? '', ['approved', 'rejected', 'pending'])
-                     ? $_POST['new_status'] : 'pending';
+        $requested_status = strtolower(trim((string)($_POST['new_status'] ?? '')));
+        $allowed_statuses = ['pending', 'approved', 'rejected'];
+        $newstatus = in_array($requested_status, $allowed_statuses, true) ? $requested_status : '';
 
         if ($req_id > 0) {
             try {
@@ -260,7 +296,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 
                     $remaining_qty = $total_don_qty - $already_approved_qty;
 
-                    if ($req_qty > $remaining_qty) {
+                    if ($req_qty < 1 || $req_qty > $remaining_qty) {
                         set_flash_message('error', "Cannot approve request! Requested quantity ($req_qty) exceeds available stock ($remaining_qty remaining out of $total_don_qty total).");
                         $redirect_url = "manage_donations.php?tab=requests" . (!empty($_POST['redirect_don_id']) ? "&donation_id=" . (int)$_POST['redirect_don_id'] : '');
                         header("Location: $redirect_url");
@@ -282,13 +318,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     $approved_stmt->execute(['d_id' => $d_id]);
                     $total_approved = (int)$approved_stmt->fetchColumn();
 
-                    if ($total_approved >= $tot_qty) {
-                        $pdo->prepare("UPDATE donations SET status = 'not_available' WHERE donation_id = :d_id")
-                            ->execute(['d_id' => $d_id]);
-                    } else {
-                        $pdo->prepare("UPDATE donations SET status = 'available' WHERE donation_id = :d_id")
-                            ->execute(['d_id' => $d_id]);
-                    }
+                    $pdo->prepare("UPDATE donations SET status = :s WHERE donation_id = :d_id")
+                        ->execute(['s' => ($tot_qty > $total_approved ? 'available' : 'not_available'), 'd_id' => $d_id]);
                 }
 
                 try {

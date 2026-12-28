@@ -167,43 +167,52 @@ if (isset($_SESSION['user_id'])) {
         </nav>
     </header>
 
-    <?php
-    //--------------- Global SweetAlert2 flash renderer ----------------------------
-    $flash = get_flash_message();
-    if ($flash):
-        $icon    = htmlspecialchars($flash['type'],    ENT_QUOTES);
-        $message = htmlspecialchars($flash['message'], ENT_QUOTES);
-        // Map PHP flash types to Swal icons
-        $swal_icon = ($icon === 'error') ? 'error' : (($icon === 'warning') ? 'warning' : (($icon === 'info') ? 'info' : 'success'));
-        $swal_title = ($swal_icon === 'success') ? 'Success' : (($swal_icon === 'error') ? 'Oops...' : ucfirst($swal_icon));
-    ?>
-    <script>
-    document.addEventListener('DOMContentLoaded', function () {
-    
-          Swal.fire({
-                icon: '<?php echo $swal_icon; ?>',
-                title: '<?php echo $swal_title; ?>',
-                text: '<?php echo $message; ?>',
-                timer: 2000,
-                timerProgressBar: true,
-                showConfirmButton: false,
-                toast: true,
-                position: 'top-end'
-            });
+   
+<?php
+// Global SweetAlert flash notification
+$flash = get_flash_message();
+
+if ($flash):
+    $icon = $flash['type'];
+    $message = $flash['message'];
+
+    $swal_icon = ($icon === 'error') ? 'error' :
+                 (($icon === 'warning') ? 'warning' :
+                 (($icon === 'info') ? 'info' : 'success'));
+
+    $swal_title = ($swal_icon === 'success') ? 'Success' :
+                  (($swal_icon === 'error') ? 'Oops...' : ucfirst($swal_icon));
+?>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    Swal.fire({
+        icon: <?php echo json_encode($swal_icon); ?>,
+        title: <?php echo json_encode($swal_title); ?>,
+        text: <?php echo json_encode($message); ?>,
+        timer: 2000,
+        timerProgressBar: true,
+        showConfirmButton: false,
+        toast: true,
+        position: 'top-end'
     });
-    document.addEventListener('DOMContentLoaded', function() {
+});
+</script>
+<?php endif; ?>
+
+<!-- Logout Confirmation: Independent of flash messages -->
+<script>
+document.addEventListener('DOMContentLoaded', function () {
 
     const logoutBtn = document.getElementById('logoutConfirmBtn');
 
     if (logoutBtn) {
         logoutBtn.addEventListener('click', function(e) {
-
             e.preventDefault();
 
             Swal.fire({
-                
                 title: 'Logout?',
                 text: 'Are you sure you want to log out of your account?',
+                icon: 'question',
                 showCancelButton: true,
                 confirmButtonText: 'Yes, Logout',
                 cancelButtonText: 'Cancel',
@@ -212,17 +221,13 @@ if (isset($_SESSION['user_id'])) {
                 reverseButtons: true,
                 allowOutsideClick: false
             }).then((result) => {
-
                 if (result.isConfirmed) {
                     window.location.href = logoutBtn.href;
                 }
-
             });
         });
     }
 
 });
-    </script>
-    <?php endif; ?>
-
+</script>
     

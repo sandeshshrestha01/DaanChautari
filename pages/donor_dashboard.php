@@ -4,6 +4,7 @@
 //--------------- Bootstrap: load config + DB before any HTML output ----------------
 require_once "../database/config.php";
 require_once "../database/db.php";
+require_once __DIR__ . '/../includes/validation/DonationValidator.php';
 
 //--------------- Auth Guard (before header.php so redirects still work)----------------
 if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] !== 'donor') {
@@ -15,6 +16,27 @@ if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] !== 'donor') {
 $donor_id   = $_SESSION['user_id'];
 $donor_name = $_SESSION['user_name'];
 $town       = $_SESSION['town'] ?? '';
+
+// Keep the stored donation status synchronized with approved recipient quantities.
+// This makes increased stock appear as Available again on the donor dashboard.
+try {
+    $pdo->prepare("
+        UPDATE donations d
+        SET d.status = CASE
+            WHEN d.quantity > COALESCE((
+                SELECT SUM(dr.quantity)
+                FROM donation_requests dr
+                WHERE dr.donation_id = d.donation_id
+                  AND dr.status = 'approved'
+            ), 0) THEN 'available'
+            ELSE 'not_available'
+        END
+        WHERE d.donor_id = :donor_id
+    
+    ")->execute(['donor_id' => $donor_id]);
+} catch (PDOException $e) {
+    // The dashboard can still render using the calculated stock in its listing query.
+}
 
 
 //--------------- Detect AJAX (fetch) request ----------------─
@@ -37,17 +59,12 @@ function ajax_respond(bool $ok, string $msg, bool $is_ajax): void {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'add_donation') {
     $title       = trim($_POST['title']    ?? '');
     $category    = trim($_POST['category'] ?? '');
-    if ($category === 'Other' || strtolower($category) === 'other') {
-        $custom_cat = trim($_POST['custom_category'] ?? '');
-        if (!empty($custom_cat)) {
-            $category = $custom_cat;
-        }
-    }
-    $quantity    = (int)($_POST['quantity'] ?? 1);
-    $description = trim($_POST['description'] ?? '');
+    $category    = DonationValidator::resolveCategory($category, $_POST['custom_category'] ?? '');
+    $quantity    = DonationValidator::parseQuantity($_POST['quantity'] ?? 1);
+    $description = DonationValidator::cleanDescription($_POST['description'] ?? '');
     $town        = trim($_POST['town']     ?? '');
 
-    if ($title && !empty($category) && $quantity > 0 && $town) {
+    if (DonationValidator::isValid($title, $category, $quantity, $town)) {
 
         //--------------- Image Upload ---------------──
         $photo_path = null;
@@ -100,29 +117,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 //--------------- Handle POST: Delete Donation ----------------
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'delete_donation') {
     $del_id = (int)($_POST['donation_id'] ?? 0);
-    if ($del_id) {
+
+    if ($del_id > 0) {
         try {
-            // 1. Fetch donation image to delete image file from assets/images/donations/
+            // Confirm that this donation belongs to the logged-in donor.
             $stmt = $pdo->prepare("SELECT img_url FROM donations WHERE donation_id = :id AND donor_id = :donor_id");
             $stmt->execute(['id' => $del_id, 'donor_id' => $donor_id]);
             $item_to_delete = $stmt->fetch();
 
-            if ($item_to_delete && !empty($item_to_delete['img_url'])) {
-                $photo_filename = basename($item_to_delete['img_url']);
-                $target_image_path = __DIR__ . '/../assets/images/donations/' . $photo_filename;
-                if (file_exists($target_image_path)) {
-                    @unlink($target_image_path);
-                }
-            }
+            if (!$item_to_delete) {
+                set_flash_message('error', 'Donation not found or you do not have permission to delete it.');
+            } else {
+                // Delete related requests first so the donation can also be deleted
+                // when the database foreign key does not use ON DELETE CASCADE.
+                $pdo->beginTransaction();
+                $stmt = $pdo->prepare("DELETE FROM donation_requests WHERE donation_id = :id");
+                $stmt->execute(['id' => $del_id]);
 
-            // 2. Delete database record
-            $stmt = $pdo->prepare("DELETE FROM donations WHERE donation_id = :id AND donor_id = :donor_id");
-            $stmt->execute(['id' => $del_id, 'donor_id' => $donor_id]);
-            set_flash_message('success', 'Donation removed successfully.');
+                $stmt = $pdo->prepare("DELETE FROM donations WHERE donation_id = :id AND donor_id = :donor_id");
+                $stmt->execute(['id' => $del_id, 'donor_id' => $donor_id]);
+                $pdo->commit();
+
+                // Remove the image only after the database deletion succeeds.
+                if (!empty($item_to_delete['img_url'])) {
+                    $photo_filename = basename($item_to_delete['img_url']);
+                    $target_image_path = __DIR__ . '/../assets/images/donations/' . $photo_filename;
+                    if (is_file($target_image_path)) {
+                        @unlink($target_image_path);
+                    }
+                }
+
+                set_flash_message('success', 'Donation and its related requests were deleted successfully.');
+            }
         } catch (PDOException $e) {
-            set_flash_message('error', 'Could not delete the donation.');
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            set_flash_message('error', 'Could not delete the donation. Please try again.');
         }
     }
+
     header("Location: donor_dashboard.php");
     exit;
 }
@@ -138,11 +172,25 @@ try {
     $stmt->execute(['id' => $donor_id]);
     $total_donations = $stmt->fetchColumn();
 
-    $stmt = $pdo->prepare("SELECT COUNT(*) FROM donations WHERE donor_id = :id AND status = 'available'");
+    // Count only donations that still have stock after approved requests.
+    $stmt = $pdo->prepare("
+        SELECT COUNT(*)
+        FROM donations d
+        WHERE d.donor_id = :id
+          AND d.status = 'available'
+          AND d.quantity > COALESCE((
+              SELECT SUM(dr.quantity)
+              FROM donation_requests dr
+              WHERE dr.donation_id = d.donation_id
+                AND dr.status = 'approved'
+          ), 0)
+    ");
     $stmt->execute(['id' => $donor_id]);
     $available_count = $stmt->fetchColumn();
 
-    $stmt = $pdo->prepare("SELECT COUNT(*) FROM donations WHERE donor_id = :id AND status = 'approved'");
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM donation_requests dr
+        JOIN donations d ON dr.donation_id = d.donation_id
+        WHERE d.donor_id = :id AND dr.status = 'approved'");
     $stmt->execute(['id' => $donor_id]);
     $approved_count = $stmt->fetchColumn();
 
@@ -161,10 +209,27 @@ try {
 //--------------- Fetch My Donations ---------------───
 try {
     $stmt = $pdo->prepare("
-        SELECT donation_id, title, category, quantity, town, status, donated_at, description, img_url
-        FROM donations
-        WHERE donor_id = :id
-        ORDER BY donated_at DESC
+        SELECT
+            d.donation_id,
+            d.title,
+            d.category,
+            d.quantity AS quantity,
+            d.town,
+            CASE
+                WHEN d.quantity - COALESCE((
+                    SELECT SUM(dr.quantity)
+                    FROM donation_requests dr
+                    WHERE dr.donation_id = d.donation_id
+                      AND dr.status = 'approved'
+                ), 0) <= 0 THEN 'not_available'
+                ELSE d.status
+            END AS status,
+            d.donated_at,
+            d.description,
+            d.img_url
+        FROM donations d
+        WHERE d.donor_id = :id
+        ORDER BY d.donated_at DESC
         LIMIT 20
     ");
     $stmt->execute(['id' => $donor_id]);
@@ -175,28 +240,43 @@ try {
 
 //--------------- Fetch Incoming Requests on My Donations ----
 try {
-    $stmt = $pdo->prepare("
-        SELECT dr.request_id, d.title AS donation_title, d.category,
-               u.full_name AS recipient_name, u.town AS recipient_town,
-               dr.message, dr.status, dr.requested_at
-        FROM donation_requests dr
-        JOIN donations d  ON dr.donation_id  = d.donation_id
-        JOIN users     u  ON dr.recipient_id = u.user_id
-        WHERE d.donor_id = :id
-        ORDER BY dr.requested_at DESC
-        LIMIT 15
-    ");
-    $stmt->execute(['id' => $donor_id]);
-    $incoming_requests = $stmt->fetchAll();
+$stmt = $pdo->prepare("
+    SELECT
+        dr.request_id,
+        dr.quantity AS requested_quantity,
+        d.title AS donation_title,
+        d.category,
+        u.full_name AS recipient_name,
+        COALESCE(r.town, u.town) AS recipient_town,
+        dr.message,
+        dr.status,
+        dr.requested_at
+    FROM donation_requests dr
+    INNER JOIN donations d
+        ON dr.donation_id = d.donation_id
+    LEFT JOIN recipients r
+        ON dr.recipient_id = r.recipient_id
+    LEFT JOIN users u
+        ON u.user_id = COALESCE(r.user_id, dr.recipient_id)
+    WHERE d.donor_id = :id
+      AND LOWER(TRIM(dr.status)) IN ('pending', 'approved')
+    ORDER BY dr.requested_at DESC, dr.request_id DESC
+");
+
+$stmt->execute(['id' => $donor_id]);
+$incoming_requests = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
 } catch (PDOException $e) {
+    error_log("Incoming requests error: " . $e->getMessage());
     $incoming_requests = [];
 }
 
 // Helper: status badge CSS class
 function badge_class(string $status): string {
     return match($status) {
-        'available' => 'badge-info',
-        'approved'  => 'badge-success',
+        'available'     => 'badge-info',
+        'not_available' => 'badge-danger',
+        'approved'      => 'badge-success',
         'requested' => 'badge-pending',
         'rejected'  => 'badge-danger',
         'pending'   => 'badge-pending',
@@ -240,7 +320,7 @@ try {
         </div>
         <div class="db-stat-card blue-border">
             <div class="db-stat-number"><?php echo $approved_count; ?></div>
-            <div class="db-stat-label">Items Delivered</div>
+            <div class="db-stat-label">Items Approved</div>
         </div>
         <div class="db-stat-card purple-border">
             <div class="db-stat-number"><?php echo $pending_requests; ?></div>
@@ -290,30 +370,26 @@ try {
                                     <td><?php echo htmlspecialchars($d['town']); ?></td>
                                     <td>
                                         <span class="badge <?php echo badge_class($d['status']); ?>">
-                                            <?php echo ucfirst($d['status']); ?>
+                                            <?php echo $d['status'] === 'not_available' ? 'Unavailable' : ucfirst($d['status']); ?>
                                         </span>
                                     </td>
                                     <td style="font-size:12px; color:#999;">
                                         <?php echo date('d M Y', strtotime($d['donated_at'])); ?>
                                     </td>
                                     <td>
-                                        <?php if ($d['status'] === 'available'): ?>
-                                        <div style="display:flex; gap:6px; align-items:center;">
-                                            <a href="donation_edit.php?id=<?php echo $d['donation_id']; ?>"
+                                        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                                            <a href="donation_edit.php?id=<?php echo (int)$d['donation_id']; ?>"
                                                style="background:#e8f5e9; color:#2e7d32; text-decoration:none; padding:5px 10px; border-radius:6px; font-size:12px; cursor:pointer; font-weight:600; display:inline-block;">
                                                 <i class="fa-solid fa-pen"></i> Edit
                                             </a>
-                                            <form method="POST" onsubmit="return confirm('Remove this donation listing?');" style="display:inline;">
-                                                <input type="hidden" name="action"      value="delete_donation">
-                                                <input type="hidden" name="donation_id" value="<?php echo $d['donation_id']; ?>">
+                                            <form method="POST" action="donor_dashboard.php" onsubmit="return confirm('Remove this donation listing? This may also remove its related requests.');" style="display:inline; margin:0;">
+                                                <input type="hidden" name="action" value="delete_donation">
+                                                <input type="hidden" name="donation_id" value="<?php echo (int)$d['donation_id']; ?>">
                                                 <button type="submit" style="background:#ffebee; color:#c62828; border:none; padding:5px 10px; border-radius:6px; font-size:12px; cursor:pointer; font-weight:600;">
-                                                    <i class="fa-solid fa-trash"></i> Remove
+                                                    <i class="fa-solid fa-trash"></i> Delete
                                                 </button>
                                             </form>
                                         </div>
-                                        <?php else: ?>
-                                            <span style="font-size:12px; color:#bbb;">—</span>
-                                        <?php endif; ?>
                                     </td>
                                 </tr>
                                 <?php endforeach; ?>
@@ -344,15 +420,16 @@ try {
                     <div class="db-table-wrapper">
                         <table class="db-table">
                             <thead>
-                                <tr>
-                                    <th>Item Requested</th>
-                                    <th>Recipient</th>
-                                    <th>Town</th>
-                                    <th>Message</th>
-                                    <th>Status</th>
-                                    <th>Requested</th>
-                                </tr>
-                            </thead>
+    <tr>
+        <th>Item Requested</th>
+        <th>Recipient</th>
+        <th>Town</th>
+        <th>Qty</th>
+        <th>Message</th>
+        <th>Status</th>
+        <th>Requested</th>
+    </tr>
+</thead>
                             <tbody>
                                 <?php foreach ($incoming_requests as $r): ?>
                                 <tr>
@@ -362,6 +439,9 @@ try {
                                     </td>
                                     <td><?php echo htmlspecialchars($r['recipient_name']); ?></td>
                                     <td><?php echo htmlspecialchars($r['recipient_town']); ?></td>
+                                    <td>
+                                        <?php echo (int)$r['requested_quantity']; ?>
+                                    </td>
                                     <td style="max-width:180px; font-size:12px; color:#777;">
                                         <?php echo $r['message'] ? htmlspecialchars(mb_strimwidth($r['message'], 0, 80, '…')) : '<em style="color:#ccc;">No message</em>'; ?>
                                     </td>

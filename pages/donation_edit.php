@@ -55,9 +55,7 @@ try {
     if (!$donation) {
         edit_respond(false, 'Donation listing not found or access denied.', $is_ajax);
     }
-    if ($donation['status'] !== 'available') {
-        edit_respond(false, 'Only available donations can be edited.', $is_ajax);
-    }
+    
 } catch (PDOException $e) {
     edit_respond(false, 'Database error. Please try again.', $is_ajax);
 }
@@ -117,6 +115,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         }
 
         try {
+            // Count quantities already approved for recipients.
+            $approvedStmt = $pdo->prepare("
+                SELECT COALESCE(SUM(quantity), 0)
+                FROM donation_requests
+                WHERE donation_id = :id AND status = 'approved'
+            ");
+            $approvedStmt->execute(['id' => $donation_id]);
+            $approved_quantity = (int)$approvedStmt->fetchColumn();
+
+            // Never let the donor reduce the total below already-approved quantities.
+            if ($quantity < $approved_quantity) {
+                edit_respond(false, 'Quantity cannot be less than the ' . $approved_quantity . ' item(s) already approved for recipients.', $is_ajax, 'donation_edit.php?id=' . $donation_id);
+            }
+
+            // Automatically restore Available when the edited quantity leaves stock.
+            $new_status = ($quantity > $approved_quantity) ? 'available' : 'not_available';
+
             $stmt = $pdo->prepare("
                 UPDATE donations
                 SET title = :title,
@@ -124,8 +139,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                     quantity = :quantity,
                     description = :description,
                     town = :town,
-                    img_url = :img_url
-                WHERE donation_id = :id AND donor_id = :donor_id AND status = 'available'
+                    img_url = :img_url,
+                    status = :status
+                WHERE donation_id = :id AND donor_id = :donor_id
             ");
             $stmt->execute([
                 'title'       => $title,
@@ -134,6 +150,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 'description' => $description,
                 'town'        => $town,
                 'img_url'     => $photo_path,
+                'status'      => $new_status,
                 'id'          => $donation_id,
                 'donor_id'    => $donor_id,
             ]);
