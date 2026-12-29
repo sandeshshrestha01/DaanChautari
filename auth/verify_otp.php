@@ -24,16 +24,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Please enter a valid 6-digit OTP code.';
     } else {
         try {
-            $stmt = $pdo->prepare("SELECT user_id, reset_otp, otp_expiry FROM users WHERE email = :email AND status = 'active'");
+            $stmt = $pdo->prepare("SELECT user_id, reset_otp, otp_expiry, otp_attempts FROM users WHERE email = :email AND status = 'active'");
             $stmt->execute(['email' => $reset_email]);
             $user = $stmt->fetch();
 
             if (!$user || !$user['reset_otp']) {
                 $error = 'No active reset request found. Please request a new OTP.';
-            } elseif ($user['reset_otp'] !== $otp) {
-                $error = 'Invalid OTP code. Please check your email and try again.';
+            } elseif ($user['otp_attempts'] >= 5) {
+                $error = 'Too many wrong attempts. Please request a new OTP.';
             } elseif (strtotime($user['otp_expiry']) < time()) {
                 $error = 'The OTP code has expired. Please request a new one.';
+            } elseif (!hash_equals($user['reset_otp'], $otp)) {
+                $pdo->prepare("UPDATE users SET otp_attempts = otp_attempts + 1 WHERE user_id = :id")
+                    ->execute(['id' => $user['user_id']]);
+                $error = 'Invalid OTP code. Please check your email and try again.';
             } else {
                 // OTP verified successfully
                 $_SESSION['otp_verified'] = true;
