@@ -13,7 +13,7 @@ if (!defined('BASE_URL')) {
 define('DB_HOST', 'localhost');
 define('DB_NAME', 'DaanChautari');
 define('DB_USER', 'root');
-define('DB_PASS', 'sandesh');
+define('DB_PASS', '');
 define('DB_CHARSET', 'utf8mb4');
 // -------------------------------─
 

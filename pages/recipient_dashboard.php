@@ -256,6 +256,7 @@ try {
 // Handle GET Filter Parameters
 $filter_category = trim($_GET['category'] ?? '');
 $filter_town     = trim($_GET['town'] ?? '');
+$search_query    = trim($_GET['search'] ?? '');
 
 // Fetch Available Donations to Request with filtering
 // Deducts approved quantities and hides items with no remaining stock (remaining_qty <= 0)
@@ -291,6 +292,17 @@ try {
     if (!empty($filter_town)) {
         $sql .= " AND d.town LIKE :town";
         $params['town'] = '%' . $filter_town . '%';
+    }
+
+    // Keyword search across donation title, description, category and town.
+    // Separate placeholders ensure compatibility with native PDO prepares.
+    if ($search_query !== '') {
+        $sql .= " AND (            d.title LIKE :search_title            OR d.description LIKE :search_description            OR d.category LIKE :search_category            OR d.town LIKE :search_town        )";
+        $keyword = '%' . $search_query . '%';
+        $params['search_title'] = $keyword;
+        $params['search_description'] = $keyword;
+        $params['search_category'] = $keyword;
+        $params['search_town'] = $keyword;
     }
 
     $sql .= " ORDER BY d.donated_at DESC LIMIT 12";
@@ -397,7 +409,7 @@ function badge_class(string $status): string {
         <!-- Left Main Area: Available Items Grid -->
         <div class="db-panel recipient-main-panel">
             <div class="recipient-panel-title-bar">
-                <h3 class="recipient-panel-title-text">Available Donations Near You</h3>
+                <h3 class="recipient-panel-title-text"><?php echo ($search_query !== '' || $filter_category !== '' || $filter_town !== '') ? 'Donation Search Results' : 'Available Donations Near You'; ?></h3>
                 <a href="<?php echo BASE_URL; ?>pages/browse_donations.php" class="recipient-count-subtitle" style="text-decoration: underline; color: var(--accent-green);">View All (<?php echo count($available_items); ?>)</a>
             </div>
 
@@ -469,7 +481,20 @@ function badge_class(string $status): string {
                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg> Find What You Need
                 </div>
-                <form method="GET" action="browse_donations.php">
+                <form method="GET" action="recipient_dashboard.php">
+                    <div class="form-group recipient-form-group-town">
+                        <label class="recipient-form-lbl" for="recipient-search">Keyword Search</label>
+                        <input
+                            type="search"
+                            id="recipient-search"
+                            name="search"
+                            class="form-control recipient-form-control-input"
+                            placeholder="Search items, e.g. books or blankets"
+                            value="<?php echo htmlspecialchars($search_query, ENT_QUOTES, 'UTF-8'); ?>"
+                            autocomplete="off"
+                        >
+                    </div>
+
                     <div class="form-group recipient-form-group-cat">
                         <label class="recipient-form-lbl">Category</label>
                         <select name="category" class="form-control recipient-form-control-select">
@@ -490,7 +515,7 @@ function badge_class(string $status): string {
                     <button type="submit" class="btn-primary-db recipient-filter-submit-btn">
                         Search Donations
                     </button>
-                    <?php if (!empty($filter_category) || !empty($filter_town)): ?>
+                    <?php if ($search_query !== '' || $filter_category !== '' || $filter_town !== ''): ?>
                         <a href="recipient_dashboard.php" class="recipient-clear-link">Clear Filters</a>
                     <?php endif; ?>
                 </form>

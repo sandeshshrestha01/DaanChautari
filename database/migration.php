@@ -12,7 +12,7 @@ require_once __DIR__ . '/config.php';
 //--------------- Connect WITHOUT a specific database first so we can CREATE it--------------────
 $host    = 'localhost';
 $user    = 'root';
-$pass    = 'sandesh';
+$pass    = '';
 $db_name = 'DaanChautari';
 
 try {

@@ -7,6 +7,7 @@
 CREATE DATABASE IF NOT EXISTS DaanChautari;
 USE DaanChautari;
 
+
 -- ============================================================
 -- 1. USERS TABLE (Unified — Donors, Recipients & Admins)
 --    role column distinguishes all three user types
@@ -34,6 +35,7 @@ CREATE TABLE users (
 -- 2. RECIPIENTS TABLE
 --    Extended profile info for recipients
 --    Linked to users table via user_id (FK)
+--    Row is created automatically when a user switches to recipient
 -- ============================================================
 
 CREATE TABLE recipients (
@@ -63,18 +65,16 @@ CREATE TABLE donations (
     donation_id    INT           AUTO_INCREMENT PRIMARY KEY,
     donor_id       INT           NOT NULL COMMENT 'FK to users table (role=donor)',
     title          VARCHAR(150)  NOT NULL,
-    category       ENUM(
-                       'Food',
-                       'Clothing',
-                       'Education',
-                       'Essential Needs'
-                   )             NOT NULL,
+    category       VARCHAR(100)  NOT NULL,
     quantity       INT           NOT NULL DEFAULT 1,
     description    TEXT          DEFAULT NULL,
     town           VARCHAR(100)  NOT NULL COMMENT 'Location of donation item',
     img_url        VARCHAR(255)  DEFAULT NULL COMMENT 'Image file path',
     status         ENUM(
                        'available',
+                       'requested',
+                       'approved',
+                       'rejected',
                        'not_available'
                    )             NOT NULL DEFAULT 'available',
     donated_at     TIMESTAMP     DEFAULT CURRENT_TIMESTAMP
@@ -113,9 +113,9 @@ CREATE TABLE donation_requests (
                    )             NOT NULL DEFAULT 'pending',
     requested_at   TIMESTAMP     DEFAULT CURRENT_TIMESTAMP
                                  COMMENT 'Auto-recorded when recipient submits request',
-    reviewed_at    TIMESTAMP     DEFAULT NULL
+    reviewed_at    DATETIME      DEFAULT NULL
                                  COMMENT 'When admin approved or rejected',
-    reviewed_by    INT           DEFAULT NULL COMMENT 'FK to admin table',
+    reviewed_by    INT           DEFAULT NULL COMMENT 'FK to users table (role=admin)',
     updated_at     TIMESTAMP     DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 
     CONSTRAINT fk_request_donation
@@ -243,7 +243,8 @@ VALUES (
 -- SELECT r.request_id, u.full_name AS recipient, d.title AS item,
 --        d.category, r.status, r.requested_at
 -- FROM donation_requests r
--- JOIN users u ON r.recipient_id = u.user_id
+-- JOIN recipients rec ON r.recipient_id = rec.recipient_id
+-- JOIN users u ON rec.user_id = u.user_id
 -- JOIN donations d ON r.donation_id = d.donation_id
 -- WHERE r.requested_at BETWEEN '2024-01-01' AND '2024-12-31'
 -- ORDER BY r.requested_at DESC;
@@ -252,7 +253,8 @@ VALUES (
 -- SELECT r.request_id, u.full_name AS recipient, d.title,
 --        d.category, r.reviewed_at
 -- FROM donation_requests r
--- JOIN users u ON r.recipient_id = u.user_id
+-- JOIN recipients rec ON r.recipient_id = rec.recipient_id
+-- JOIN users u ON rec.user_id = u.user_id
 -- JOIN donations d ON r.donation_id = d.donation_id
 -- WHERE r.status = 'approved'
 -- AND r.reviewed_at BETWEEN '2024-01-01' AND '2024-12-31';
@@ -264,7 +266,8 @@ VALUES (
 -- JOIN users u ON d.donor_id = u.user_id
 -- WHERE d.status = 'available'
 -- ORDER BY d.donated_at DESC
--- Note: donation status is either 'available' or 'not_available'
+-- Note: donation status is 'available' while stock remains, and
+-- 'not_available' once all units are approved.
 -- LIMIT 8;
 
 -- Search donations by town and category:

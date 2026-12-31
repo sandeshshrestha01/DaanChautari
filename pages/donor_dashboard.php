@@ -533,17 +533,7 @@ try {
                 </form>
             </div>
 
-            <!-- Quick Tips Card -->
-            <div class="db-panel" style="background: linear-gradient(135deg,#e8f5e9,#f1f8e9); border-color:#c8e6c9;">
-                <div class="db-panel-title" style="color:#255027;">💡 Donor Tips</div>
-                <ul style="list-style:none; padding:0; font-size:13px; color:#343e2e; line-height:2;">
-                    <li>✅ Add a clear description to get faster requests</li>
-                    <li><i class="fa-solid fa-location-pin"></i> List your correct town so nearby recipients find you</li>
-                    <li><i class="fa-solid fa-bell"></i>Requests are reviewed and approved by our admin team</li>
-                    <li>🗑 You can remove listings that are still "Available"</li>
-                    <li><i class="fa-solid fa-gift"></i> Every donation makes a real difference — thank you!</li>
-                </ul>
-            </div>
+
 
         
         </div>
@@ -657,4 +647,8 @@ document.getElementById('quick-donate-form').addEventListener('submit', function
 });
 </script>
 
+<<<<<<< Updated upstream
 </html>
+=======
+</html> 
+>>>>>>> Stashed changes

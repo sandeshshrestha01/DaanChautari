@@ -20,9 +20,9 @@ if (!defined('BASE_URL')) {
     $host = isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : 'localhost:8000';
 
     $script_dir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME']));
-    $pos = strpos($script_dir, '/Daan Chautari');
+    $pos = strpos($script_dir, '/DaanChautari');
     if ($pos !== false) {
-        $base_path = substr($script_dir, 0, $pos + strlen('/Daan Chautari')) . '/';
+        $base_path = substr($script_dir, 0, $pos + strlen('/DaanChautari')) . '/';
     } else {
         $base_path = '/';
     }
