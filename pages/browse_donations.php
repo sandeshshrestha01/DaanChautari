@@ -139,35 +139,65 @@ try {
 }
 
 // Fetch Available Donations with Filters
+
+// Fetch Available Donations with Filters
 try {
     $sql = "
-        SELECT d.*, u.full_name AS donor_name
+        SELECT
+            d.*,
+            u.full_name AS donor_name
         FROM donations d
         JOIN users u ON d.donor_id = u.user_id
         WHERE d.status = 'available'
+          AND d.quantity > 0
     ";
+
     $params = [];
 
-    if (!empty($filter_category)) {
+    // Category filter
+    if ($filter_category !== '') {
         $sql .= " AND d.category = :category";
-        $params['category'] = $filter_category;
-    }
-    if (!empty($filter_town)) {
-        $sql .= " AND d.town LIKE :town";
-        $params['town'] = '%' . $filter_town . '%';
-    }
-    if (!empty($search_query)) {
-        $sql .= " AND (d.title LIKE :search OR d.description LIKE :search)";
-        $params['search'] = '%' . $search_query . '%';
+        $params[':category'] = $filter_category;
     }
 
+    // Town / City filter
+    if ($filter_town !== '') {
+        $sql .= " AND d.town LIKE :town";
+        $params[':town'] = '%' . $filter_town . '%';
+    }
+
+    // Keyword search
+    if ($search_query !== '') {
+        $sql .= "
+            AND (
+                d.title LIKE :search_title
+                OR d.description LIKE :search_description
+                OR d.category LIKE :search_category
+                OR d.town LIKE :search_town
+            )
+        ";
+
+        $keyword = '%' . $search_query . '%';
+
+        $params[':search_title']       = $keyword;
+        $params[':search_description'] = $keyword;
+        $params[':search_category']    = $keyword;
+        $params[':search_town']        = $keyword;
+    }
+
+    // Latest donations first
     $sql .= " ORDER BY d.donated_at DESC";
+
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
-    $all_donations = $stmt->fetchAll();
+
+    $all_donations = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
 } catch (PDOException $e) {
+    error_log("Browse Donations Search Error: " . $e->getMessage());
     $all_donations = [];
 }
+
 
 // Track IDs user has already requested
 $requested_ids = [];
@@ -300,9 +330,17 @@ if ($user_role === 'recipient') {
                 <form method="GET" action="browse_donations.php">
                     <!-- Text Search -->
                     <div class="form-group recipient-form-group-cat">
-                        <label class="recipient-form-lbl">Keywords</label>
-                        <input type="text" name="search" class="form-control recipient-form-control-input" placeholder="e.g. Blankets, Clothes..." value="<?php echo htmlspecialchars($search_query); ?>">
-                    </div>
+    <label class="recipient-form-lbl">Keywords</label>
+
+    <input
+        type="search"
+        name="search"
+        class="form-control recipient-form-control-input"
+        placeholder="Search item title, clothes, blankets..."
+        value="<?php echo htmlspecialchars($search_query, ENT_QUOTES, 'UTF-8'); ?>"
+        autocomplete="off"
+    >
+</div>
 
                     <!-- Category Select -->
                     <div class="form-group recipient-form-group-cat">
@@ -333,15 +371,7 @@ if ($user_role === 'recipient') {
                 </form>
             </div>
 
-            <!-- Recipient Tip Panel -->
-            <div class="recipient-tips-panel">
-                <div class="recipient-tips-title">
-                    💡 Helpful Advice
-                </div>
-                <p class="recipient-tips-desc">
-                    Items are offered directly by local donors. Once requested, your request is reviewed for quick pickup or delivery coordination.
-                </p>
-            </div>
+            
         </div>
 
     </div>
@@ -425,6 +455,3 @@ window.addEventListener('click', function (event) {
 </script>
 <?php endif; ?>
 
-<?php
-include_once "../includes/footer.php";
-?>
