@@ -23,7 +23,7 @@ include_once "../includes/header.php";
 
         <div class="service-card">
             <div class="service-icon-wrap" style="background:linear-gradient(135deg,#e8f5e9,#c8e6c9);">
-                <span>📚</span>
+                <span><i class="fa-solid fa-book"></i></span>
             </div>
             <div class="service-body">
                 <h3>Education Aid Program</h3>
@@ -42,7 +42,7 @@ include_once "../includes/header.php";
 
         <div class="service-card">
             <div class="service-icon-wrap" style="background:linear-gradient(135deg,#fff3e0,#ffe0b2);">
-                <span>⛑️</span>
+                <span><i class="fa-solid fa-hill-rockslide"></i></span>
             </div>
             <div class="service-body">
                 <h3>Disaster Relief Response</h3>
@@ -61,7 +61,7 @@ include_once "../includes/header.php";
 
         <div class="service-card">
             <div class="service-icon-wrap" style="background:linear-gradient(135deg,#e8f5e9,#a5d6a7);">
-                <span>🍲</span>
+                <span><i class="fa-solid fa-kitchen-set"></i></span>
             </div>
             <div class="service-body">
                 <h3>Community Kitchen &amp; Food Bank</h3>
@@ -80,7 +80,7 @@ include_once "../includes/header.php";
 
         <div class="service-card">
             <div class="service-icon-wrap" style="background:linear-gradient(135deg,#e3f2fd,#bbdefb);">
-                <span>👗</span>
+                <span><i class="fa-solid fa-tshirt"></i></span>
             </div>
             <div class="service-body">
                 <h3>Clothing &amp; Essential Goods Drive</h3>
@@ -99,7 +99,7 @@ include_once "../includes/header.php";
 
         <div class="service-card">
             <div class="service-icon-wrap" style="background:linear-gradient(135deg,#fce4ec,#f8bbd0);">
-                <span>🧑‍<i class="fa-solid fa-handshake"></i>‍🧑</span>
+                <span><i class="fa-solid fa-handshake"></i></span>
             </div>
             <div class="service-body">
                 <h3>Volunteer Network</h3>
@@ -116,7 +116,7 @@ include_once "../includes/header.php";
 
         <div class="service-card">
             <div class="service-icon-wrap" style="background:linear-gradient(135deg,#f3e5f5,#e1bee7);">
-                <span>📊</span>
+                <span><i class="fa-regular fa-chart-bar"></i></span>
             </div>
             <div class="service-body">
                 <h3>Transparent Donation Tracking</h3>

@@ -45,10 +45,10 @@ try {
 if (!function_exists('cat_emoji')) {
     function cat_emoji(string $cat): string {
         return match($cat) {
-            'Clothing'       => '👕',
-            'Education'      => '📚',
-            'Food'           => '🍱',
-            'Essential Needs'=> '🏠',
+            'Clothing'       => '<i class="fa-solid fa-tshirt"></i>',
+            'Education'      => '<i class="fa-solid fa-book"></i>',
+            'Food'           => '<i class="fa-solid fa-bowl-food"></i>',
+            'Essential Needs'=> '<i class="fa-solid fa-home"></i>',
             default          => '<i class="fa-solid fa-box"></i>',
         };
     }

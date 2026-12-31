@@ -59,14 +59,14 @@ function get_flash_message(): ?array {
 if (!function_exists('cat_emoji')) {
     function cat_emoji(string $cat): string {
         return match($cat) {
-            'Clothing'       => '👕',
-            'Education'      => '📚',
-            'Food'           => '🍱',
-            'Essential Needs'=> '🧴',
-            'Medical'        => '💊',
-            'Toys'           => '🧸',
-            'Books'          => '📖',
-            'Electronics'    => '💻',
+            'Clothing'       => '<i class="fa-solid fa-tshirt"></i>',
+            'Education'      => '<i class="fa-solid fa-book"></i>',
+            'Food'           => '<i class="fa-solid fa-bowl-food"></i>',
+            'Essential Needs'=> '<i class="fa-solid fa-home"></i>',
+            'Medical'        => '<i class="fa-solid fa-pills"></i>',
+            'Toys'           => '<i class="fa-solid fa-puzzle-piece"></i>',
+            'Books'          => '<i class="fa-regular fa-book"></i>',
+            'Electronics'    => '<i class="fa-solid fa-laptop"></i>',
             default          => '<i class="fa-solid fa-box"></i>',
         };
     }

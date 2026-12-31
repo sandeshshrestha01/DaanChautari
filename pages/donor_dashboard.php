@@ -646,9 +646,3 @@ document.getElementById('quick-donate-form').addEventListener('submit', function
     });
 });
 </script>
-
-<<<<<<< Updated upstream
-</html>
-=======
-</html> 
->>>>>>> Stashed changes

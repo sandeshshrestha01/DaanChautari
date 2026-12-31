@@ -17,17 +17,14 @@ include_once "../includes/header.php";
 <section class="section">
     <div class="about-mvv-grid">
         <div class="mvv-card green">
-            <div class="mvv-icon">🎯</div>
             <h3>Our Mission</h3>
             <p>To eliminate the barrier between surplus and scarcity — connecting generous donors with struggling communities through a transparent, trustworthy, and dignified goods-sharing platform.</p>
         </div>
         <div class="mvv-card yellow">
-            <div class="mvv-icon">🔭</div>
             <h3>Our Vision</h3>
             <p>A Nepal where no family goes without basic essentials — where surplus goods find purpose and every act of kindness creates a ripple of lasting community change.</p>
         </div>
         <div class="mvv-card dark">
-            <div class="mvv-icon">🌿</div>
             <h3>Our Values</h3>
             <p>Dignity, Transparency, Community, and Sustainability. We believe in the power of collective generosity to transform lives — without politics, without money, only kindness.</p>
         </div>
@@ -61,15 +58,15 @@ include_once "../includes/header.php";
         <div class="about-story-visual">
             <div class="story-card-stack">
                 <div class="story-card sc1">
-                    <span>🤲</span>
+                    
                     <p>Donor lists goods</p>
                 </div>
                 <div class="story-card sc2">
-                    <span><i class="fa-solid fa-handshake"></i></span>
+                   
                     <p>We coordinate</p>
                 </div>
                 <div class="story-card sc3">
-                    <span>🏘️</span>
+                    
                     <p>Community receives</p>
                 </div>
                 <svg class="flow-connector" viewBox="0 0 120 200" fill="none">
@@ -88,19 +85,19 @@ include_once "../includes/header.php";
     </div>
     <div class="team-grid">
         <div class="team-card">
-            <div class="team-avatar" style="background:linear-gradient(135deg,#2e7d32,#1b5e20);">🧑</div>
+            <div class="team-avatar" style="background:linear-gradient(135deg,#2e7d32,#1b5e20);"></div>
             <h4>Sandesh Shrestha</h4>
             <p class="team-role">Founder &amp; Lead Coordinator</p>
             <p class="team-bio">Computer science student turned changemaker. Sandesh started Dan Chautari after noticing how much usable items went to waste in Kathmandu neighborhoods.</p>
         </div>
         <div class="team-card">
-            <div class="team-avatar" style="background:linear-gradient(135deg,#f9a825,#e69100);">🧑</div>
+            <div class="team-avatar" style="background:linear-gradient(135deg,#f9a825,#e69100);"></div>
             <h4>Ganesh Kafle</h4>
             <p class="team-role">Community Outreach Lead</p>
             <p class="team-bio">Former social worker with 5 years of grassroots experience. Sunita manages all field coordination and community partnerships across 3 districts.</p>
         </div>
         <div class="team-card">
-            <div class="team-avatar" style="background:linear-gradient(135deg,#43a047,#2e7d32);">🧑‍💻</div>
+            <div class="team-avatar" style="background:linear-gradient(135deg,#43a047,#2e7d32);"></div>
             <h4>Subal Upreti</h4>
             <p class="team-role">Technology &amp; Platform Lead</p>
             <p class="team-bio">Full-stack developer passionate about tech for social good. Built and maintains the entire Dan Chautari digital platform pro bono.</p>
